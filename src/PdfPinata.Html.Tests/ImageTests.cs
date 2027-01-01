@@ -9,6 +9,9 @@ public class ImageTests
     /// <summary>A PNG of four pixels by four: the left half red, the right half transparent.</summary>
     private const string HalfRedPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFklEQVR4nGP4z8DwH4QZoIAJxiBeAAD+EgQDRDdU0AAAAABJRU5ErkJggg==";
 
+    private const string RedPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+    private const string GreenPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNg+M8AAAICAQBF9FLUAAAAAElFTkSuQmCC";
+
     /// <summary>
     /// The page has margins of 40 points, so the blue box is at 40 to 160 across and 40 to 120 down,
     /// and the image at 50 to 90 both ways. Drawn at 72 dpi, a pixel is a point.
@@ -29,5 +32,85 @@ public class ImageTests
         page.At(85, 70).Should().Be((0, 0, 255), "the right half of the image is transparent");
         page.At(130, 70).Should().Be((0, 0, 255), "the box is blue beside the image");
         page.At(200, 70).Should().Be((255, 255, 255), "the page is white beside the box");
+    }
+
+    private const int Fine = 720;
+    private const string RedSvg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><rect width='20' height='20' fill='#f00'/></svg>";
+
+    /// <summary>
+    /// The layout engine rounds the place of an image down to a whole point, and its box is not rounded.
+    /// The page has margins of 40 points. Drawn at 720 dpi, ten pixels are a point.
+    /// </summary>
+    [Test]
+    [Arguments("<img src='{red}'>")]
+    [Arguments("<img src='{red}' style='object-fit: cover'>")]
+    [Arguments("<img src='{red}' style='border-radius: 0.1pt'>")]
+    [Arguments("<img src='{red}' style='opacity: 0.999'>")]
+    [Arguments("<img src='{red}' style='transform: translate(0, 0) rotate(360deg)'>")]
+    [Arguments("<img src=\"data:image/svg+xml,{svg}\">")]
+    [Arguments("<object data='{red}'></object>")]
+    [Arguments("{svg}")]
+    [Arguments("<iframe srcdoc='<body style=&quot;margin: 0; background: red&quot;>'></iframe>")]
+    public async Task An_image_fills_its_box_at_a_position_that_is_not_whole(string image)
+    {
+        var page = await RenderFineAsync($$"""
+            <style>.box { position: absolute; left: 10.7pt; top: 11.6pt } .box > * { display: block; width: 20.5pt; height: 20.5pt; border: 0 }</style>
+            <div class="box">{{Filled(image)}}</div>
+            """);
+
+        ShouldBeNear(page.BoundsOf((255, 0, 0)), (507, 516, 712, 721));
+    }
+
+    [Test]
+    [Arguments("border: 0.5pt solid #00f", 0.5)]
+    [Arguments("border: 0.5pt solid #00f; padding: 1.4pt; background-color: #ff0", 1.9)]
+    [Arguments("border: 2.3pt solid #00f; padding: 1.4pt", 3.7)]
+    public async Task An_image_stays_inside_its_own_border_and_padding(string style, double edge)
+    {
+        var page = await RenderFineAsync(Filled($$"""
+            <div style="position: absolute; left: 10.7pt; top: 11.6pt">
+              <img src="{red}" style="display: block; width: 20.5pt; height: 20.5pt; {{style}}">
+            </div>
+            """));
+
+        var (left, top) = ((int)Math.Round(507 + edge * 10), (int)Math.Round(516 + edge * 10));
+        ShouldBeNear(page.BoundsOf((255, 0, 0)), (left, top, left + 205, top + 205));
+        ShouldBeNear(page.BoundsOf((0, 0, 255)), (507, 516, left + 205 + (int)Math.Round(edge * 10), top + 205 + (int)Math.Round(edge * 10)));
+    }
+
+    [Test]
+    [Arguments("""<img src="data:image/png;base64,AAAA" alt="" style="left: 10.7pt; top: 11.6pt"><i style="left: 50.7pt; top: 11.6pt; overflow: hidden; background: #f00"></i>""", 907, 516)]
+    [Arguments("""<img src="data:image/png;base64,AAAA" style="left: 10.7pt; top: 11.6pt; width: 40pt; height: 40pt"><i style="left: 20pt; top: 20pt; background: url({red}) 0 0 / 20pt 20pt"></i>""", 600, 600)]
+    [Arguments("""<object data="data:image/png;base64,AAAA" style="left: 10.7pt; top: 11.6pt; width: 40pt; height: 40pt"><i style="position: static; display: block; background: url({red}) 0 0 / 20pt 20pt"></i></object>""", 507, 516)]
+    public async Task What_is_drawn_after_content_that_is_missing_is_not_moved(string html, int left, int top)
+    {
+        var page = await RenderFineAsync("<style>* { margin: 0 } img, object, i { position: absolute; width: 20pt; height: 20pt }</style>" + Filled(html));
+
+        ShouldBeNear(page.BoundsOf((255, 0, 0)), (left, top, left + 200, top + 200));
+    }
+
+    [Test]
+    public async Task A_background_image_of_the_document_on_an_image_is_repeated_from_its_padding_box()
+    {
+        var page = await RenderFineAsync(Filled("""
+            <div style="position: absolute; left: 10.7pt; top: 11.6pt">
+              <img src="{red}" style="display: block; width: 20pt; height: 20pt; padding: 5pt; background-image: url({green})">
+            </div>
+            """));
+
+        ShouldBeNear(page.BoundsOf((0, 255, 0)), (507, 516, 807, 816));
+    }
+
+    private static string Filled(string html) => html.Replace("{red}", RedPng).Replace("{green}", GreenPng).Replace("{svg}", RedSvg.Replace("#", html.Contains("svg+xml") ? "%23" : "#"));
+
+    private static async Task<PageImage> RenderFineAsync(string html) =>
+        Pdfium.Render(await Renderers.RenderAsync("<style>body { margin: 0 }</style>" + html), Fine).Should().ContainSingle().Subject;
+
+    private static void ShouldBeNear((int Left, int Top, int Right, int Bottom)? found, (int Left, int Top, int Right, int Bottom) expected)
+    {
+        found.Should().NotBeNull();
+        var (left, top, right, bottom) = found!.Value;
+        new[] { left - expected.Left, top - expected.Top, right - expected.Right, bottom - expected.Bottom }
+            .Should().AllSatisfy(off => Math.Abs(off).Should().BeLessThanOrEqualTo(1), $"{found} should be {expected}, in tenths of a point");
     }
 }

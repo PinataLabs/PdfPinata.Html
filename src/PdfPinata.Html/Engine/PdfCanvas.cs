@@ -28,6 +28,7 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
     {
         _clipStack.Push(rect);
         graphics.Save();
+        MoveToContentBox(rect);
         graphics.IntersectClip(ToXRect(rect));
     }
 
@@ -57,6 +58,7 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
 
     public override void PushTransform(Matrix3x2 matrix)
     {
+        _contentBox = null;
         graphics.Save();
         graphics.MultiplyTransform(ToXMatrix(matrix));
         _outerTransforms.Push(_transform);

@@ -6,29 +6,37 @@ using PeachDrawing.Text;
 namespace PdfPinata.Html.Engine;
 
 /// <summary>
-/// The fonts a renderer was given: the files, which each call hands to the engine, and one PdfPinata
-/// face for each file, which every call draws with. Nothing here changes once it is made, so calls
-/// share it without a lock.
+/// The fonts a renderer was given: the files, which each call hands to the engine, one PdfPinata
+/// face for each file, which every call draws with, and what the caller said about other fonts.
+/// Nothing here changes once it is made, so calls share it without a lock.
 /// </summary>
 internal sealed class FontLibrary
 {
     private readonly FrozenDictionary<string, XFontFace> _facesByContentHash;
 
-    private FontLibrary(IReadOnlyList<byte[]> files, FrozenDictionary<string, XFontFace> facesByContentHash)
+    private FontLibrary(IReadOnlyList<(string Family, byte[] Data)> files, FrozenDictionary<string, XFontFace> facesByContentHash,
+        bool useSystemFonts, string? fallbackFamily)
     {
         Files = files;
         _facesByContentHash = facesByContentHash;
+        UseSystemFonts = useSystemFonts;
+        FallbackFamily = fallbackFamily;
     }
 
-    public IReadOnlyList<byte[]> Files { get; }
+    /// <summary>Each font with the family its file gives itself.</summary>
+    public IReadOnlyList<(string Family, byte[] Data)> Files { get; }
+
+    public bool UseSystemFonts { get; }
+
+    public string? FallbackFamily { get; }
 
     public bool TryGetFace(Typeface typeface, [MaybeNullWhen(false)] out XFontFace face) =>
         _facesByContentHash.TryGetValue(typeface.ContentHash, out face);
 
     /// <exception cref="ArgumentException">One of the fonts cannot be read.</exception>
-    public static FontLibrary Read(IEnumerable<ReadOnlyMemory<byte>> fonts)
+    public static FontLibrary Read(IEnumerable<ReadOnlyMemory<byte>> fonts, bool useSystemFonts, string? fallbackFamily)
     {
-        var files = new List<byte[]>();
+        var files = new List<(string, byte[])>();
         var faces = new Dictionary<string, XFontFace>();
         foreach (var font in fonts)
         {
@@ -37,14 +45,14 @@ internal sealed class FontLibrary
             {
                 var (contentHash, face) = ReadFace(file);
                 faces[contentHash] = face;
+                files.Add((new FontSet().AddData(file).Name, file));
             }
             catch (ArgumentException e)
             {
                 throw new ArgumentException($"Font {files.Count} of the options is not a font file that can be read.", "options", e);
             }
-            files.Add(file);
         }
-        return new FontLibrary(files, faces.ToFrozenDictionary());
+        return new FontLibrary(files, faces.ToFrozenDictionary(), useSystemFonts, fallbackFamily);
     }
 
     /// <summary>

@@ -50,7 +50,7 @@ public class PageGeometryTests
     [Test]
     public async Task A_page_is_A4_with_margins_of_twenty_points_unless_the_options_say_otherwise()
     {
-        var page = await FirstPageAsync("", new HtmlRenderOptions());
+        var page = await FirstPageAsync("", WithAFont(new HtmlRenderOptions()));
 
         page.Size.Should().Be((595, 842));
         var (left, top, right, bottom) = page.Content!.Value;
@@ -59,7 +59,14 @@ public class PageGeometryTests
         bottom.Should().BeInRange(821, 822);
     }
 
-    private static HtmlRenderOptions Options(XSize pageSize, HtmlPageMargins margins) => new() { PageSize = pageSize, Margins = margins };
+    private static HtmlRenderOptions Options(XSize pageSize, HtmlPageMargins margins) => WithAFont(new() { PageSize = pageSize, Margins = margins });
+
+    // A page of boxes alone still needs a font to measure an em with.
+    private static HtmlRenderOptions WithAFont(HtmlRenderOptions options)
+    {
+        options.Fonts.Add(Renderers.Fonts[0]);
+        return options;
+    }
 
     private static async Task<((int Width, int Height) Size, (int Left, int Top, int Right, int Bottom)? Content)> FirstPageAsync(string pageRule, HtmlRenderOptions options)
     {

@@ -27,4 +27,23 @@ public sealed class HtmlRenderOptions
     /// width only, so give a file for each weight the HTML uses.
     /// </summary>
     public IList<ReadOnlyMemory<byte>> Fonts { get; } = [];
+
+    /// <summary>
+    /// Whether the HTML may also use the fonts installed on the machine. Off by default, so that a
+    /// document looks the same on every machine.
+    /// </summary>
+    public bool UseSystemFonts { get; init; }
+
+    /// <summary>
+    /// The family of the text that names no font, or only fonts that are not there. It is one of
+    /// <see cref="Fonts"/>, a family of an <c>@font-face</c> rule, or, with
+    /// <see cref="UseSystemFonts"/>, an installed family. Where it is <see langword="null"/>, it is
+    /// the family of the first of <see cref="Fonts"/>, or, with <see cref="UseSystemFonts"/>, the
+    /// default family of the platform.
+    /// </summary>
+    /// <remarks>
+    /// With <see cref="UseSystemFonts"/>, a family chosen here is also used where the HTML names the
+    /// default family of the platform, unless <see cref="Fonts"/> holds that family.
+    /// </remarks>
+    public string? FallbackFamily { get; init; }
 }

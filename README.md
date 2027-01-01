@@ -33,12 +33,23 @@ document.Save("hello.pdf");
 
 - Make one renderer and keep it. The renderer reads its fonts once, and several threads can call `RenderAsync` at the same time, each with its own document.
 - An `@page` rule in the HTML sets the page size and the margins. Where the HTML has no such rule, `HtmlRenderOptions.PageSize` and `HtmlRenderOptions.Margins` apply. The defaults are A4 and 20 points.
-- The HTML names a font by its family. Text whose family is not in `HtmlRenderOptions.Fonts` is drawn with a font of the machine.
 - The HTML can load images and fonts from `data:` URIs only. The renderer reads no file and makes no network request.
 - Gradients, dashed lines, opacity, masks, blend modes, and filters are not drawn yet.
 - A link in the HTML is drawn as text, and is not yet a link in the PDF.
 - A variable font is drawn at its default weight and width. Add a font file for each weight the HTML uses.
 - A call that fails or is cancelled leaves the document with the pages it had before.
+
+## Fonts
+
+A document looks the same on every machine, because the renderer uses only the fonts you give it and the fonts the HTML carries.
+
+- Add each font file to `HtmlRenderOptions.Fonts` as bytes. The HTML names it by the family the file gives itself, and the renderer matches weight and style as CSS does. Add a file for each weight and style that the HTML uses.
+- The HTML can carry fonts in `@font-face` rules as `data:` URIs.
+- Text that names no font, or only families that are not there, takes `HtmlRenderOptions.FallbackFamily`. Without one, it takes the family of the first font you added. This includes `serif`, `sans-serif`, `monospace`, and page headers and footers.
+- `result.MissingFontFamilies` lists the families that the HTML names for its text and that were not there. It does not list a family that only an SVG drawing names.
+- A character that no font has is drawn as the missing-glyph box of the font. Formulas in MathML need a math font.
+- To use the fonts of the machine too, set `HtmlRenderOptions.UseSystemFonts`. The default family is then the one of the platform, and `local()` in `@font-face` finds installed fonts. Not every installed font can be embedded, and the call fails if it cannot embed one.
+- With no font at all, the call fails and the message says what to do.
 
 ## Build and test
 

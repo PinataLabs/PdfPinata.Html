@@ -54,7 +54,7 @@ internal sealed class PdfRenderContext : RenderContext
 
     private readonly FontLibrary _fonts;
     private readonly Typefaces _typefaces = new();
-    private readonly Dictionary<string, XFontFace> _facesOfThisCall = [];
+    private readonly Dictionary<string, FontFaces> _facesOfThisCall = [];
     // In the order they came: the caller's families, then those of the @font-face rules.
     private readonly List<string> _families = [];
     private readonly List<string> _missing = [];
@@ -74,6 +74,7 @@ internal sealed class PdfRenderContext : RenderContext
     private PdfRenderContext(FontLibrary fonts, string html, DocumentResources resources)
     {
         _resources = resources;
+        ColourGlyphs = new ColourGlyphs(resources);
         _fonts = fonts;
         AddFontFamily(new Family(UnnamedFamily));
         // Used only while the default family of the platform is not a family that is there.
@@ -97,6 +98,8 @@ internal sealed class PdfRenderContext : RenderContext
         }
         return context;
     }
+
+    public ColourGlyphs ColourGlyphs { get; }
 
     public IReadOnlyList<string> MissingFamilies => _missing.Where(family => !IsPlatformDefault(family) || TextNamesThePlatformDefault).ToArray();
 
@@ -149,10 +152,16 @@ internal sealed class PdfRenderContext : RenderContext
 
     protected override Image ImageFromStreamInt(Stream memoryStream) => _resources.DecodeImage(memoryStream);
 
+    /// <returns>The picture of a glyph, or null where it is no image that can be decoded.</returns>
+    public PdfImage? DecodeGlyph(byte[] file) => _resources.TryDecodeImage(file);
+
+    // For the pictures the engine paints itself, such as a blurred shadow.
+    public override ISvgGlyphPainter CreateSvgGlyphPainter(Canvas host) => ColourGlyphs.PainterFor(host, this);
+
     /// <summary>
     /// Adds a font of an <c>@font-face</c> rule. Its face is made here, from its own bytes, because
     /// another font of the document or the machine can have the same name. A font that cannot be
-    /// embedded is refused, so that the next source of the rule is tried.
+    /// embedded, or whose colour glyphs ask for too much, is refused, so that the next source of the rule is tried.
     /// </summary>
     protected override async ValueTask<bool> AddFontFromStream(string fontFamilyName, Stream stream, string? format,
         FontFaceDescriptors descriptors = default, IReadOnlyList<RuneInterval>? unicodeRanges = null)
@@ -176,7 +185,7 @@ internal sealed class PdfRenderContext : RenderContext
         var file = copy.ToArray();
         try
         {
-            var (contentHash, face) = FontLibrary.ReadFace(file);
+            var (contentHash, face) = FontLibrary.ReadFace(file, typeface => ColourFontCost.Check(typeface, ThrowIfStopped));
             _facesOfThisCall.TryAdd(contentHash, face);
         }
         catch (ArgumentException)
@@ -259,7 +268,7 @@ internal sealed class PdfRenderContext : RenderContext
             _resources.CountPicture(1);
     }
 
-    public XFontFace FaceOf(Typeface typeface)
+    public FontFaces FacesOf(Typeface typeface)
     {
         ThrowIfStopped();
         if (_fonts.TryGetFace(typeface, out var face) || _facesOfThisCall.TryGetValue(typeface.ContentHash, out face))
@@ -267,7 +276,7 @@ internal sealed class PdfRenderContext : RenderContext
         if (!_fonts.UseSystemFonts)
             throw new InvalidOperationException($"The font '{typeface.FullName}' is not one that was given, and system fonts are off.");
 
-        return _facesOfThisCall[typeface.ContentHash] = FaceOfTheMachine(typeface);
+        return _facesOfThisCall[typeface.ContentHash] = FacesOfTheMachine(typeface);
     }
 
     // The engine first asks for a font while it loads the document, so these cannot wait until all is loaded.
@@ -360,7 +369,7 @@ internal sealed class PdfRenderContext : RenderContext
     private string NameInFontSet(string family) => _fonts.UseSystemFonts ? family : "pdfpinata-html " + family;
 
     /// <summary>The engine finds the program of an installed font by name only, so the hash says whether it found the right one.</summary>
-    private XFontFace FaceOfTheMachine(Typeface typeface)
+    private FontFaces FacesOfTheMachine(Typeface typeface)
     {
         ArgumentException? refusal = null;
         if (_typefaces.Set.TryGetFontData(typeface.FullName, out var program))

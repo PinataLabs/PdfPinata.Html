@@ -90,7 +90,7 @@ internal sealed class PdfPath : GraphicsPath
                 return;
             var cosine = (ax * lx + ay * ly) / (Math.Sqrt(ax * ax + ay * ay) * Math.Sqrt(lx * lx + ly * ly));
             var miter = Math.Sqrt(2 / (1 + cosine));
-            // The small part more is for a corner so near the limit that a reader may take it to be within it.
+            // A reader can find a corner that is just over the limit to be within it.
             if (miter <= limit * 1.001)
                 longest = Math.Max(longest, miter);
         }

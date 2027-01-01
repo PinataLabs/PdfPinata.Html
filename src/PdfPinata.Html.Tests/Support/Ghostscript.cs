@@ -20,7 +20,7 @@ internal static partial class Ghostscript
     /// text where it is on the page, whatever order it is written in. Here it lists the pieces of
     /// text as it meets them.
     /// </summary>
-    public static IReadOnlyList<string> Text(byte[] pdf) => Run(pdf, "text.xml", ["-sDEVICE=txtwrite", "-dTextFormat=0"], folder =>
+    public static IReadOnlyList<string> TextAsWritten(byte[] pdf) => Run(pdf, "text.xml", ["-sDEVICE=txtwrite", "-dTextFormat=0"], folder =>
     {
         var pages = new List<string>();
         var text = new StringBuilder();

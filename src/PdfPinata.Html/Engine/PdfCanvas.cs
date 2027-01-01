@@ -73,6 +73,9 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
         _contentBox = Turned(_contentBox, matrix);
         var moved = ToXMatrix(matrix);
         Content.Push(page => page.MultiplyTransform(moved), matrix);
+        // The engine moves the page before it clips to the content of it, and all else after.
+        if (ofPage && _outerTransforms.Count == 0 && _clipStack.Count == 1)
+            _toPage = matrix;
         _outerTransforms.Push(_transform);
         _transform = matrix * _transform;
     }
@@ -82,6 +85,8 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
         _contentBox = null;
         Content.Pop();
         _transform = _outerTransforms.Pop();
+        if (_outerTransforms.Count == 0)
+            _toPage = Matrix3x2.Identity;
     }
 
     public override object SetAntiAliasSmoothingMode() => this;

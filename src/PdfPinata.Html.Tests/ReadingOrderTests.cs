@@ -173,6 +173,92 @@ public partial class ReadingOrderTests
         page.PercentDifferentFrom(Ghostscript.Render(bare, 72).Should().ContainSingle().Subject).Should().Be(0);
     }
 
+    /// <summary>The labels of a drawing are placed from its own corner, and the page has a line with the same word there.</summary>
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task Words_of_a_drawing_do_not_go_into_a_line_of_the_page(string reader)
+    {
+        const string html = """
+            <style>body { font: 11pt/15pt 'Liberation Sans'; margin: 0 } p { margin: 0 }</style>
+            <p>Cost 100 more</p>
+            <p>Next line</p>
+            <svg width="300" height="200"><text x="60" y="52" font-size="11">100</text><text x="60" y="150" font-size="11">label</text></svg>
+            """;
+
+        var pdf = await Renderers.RenderAsync(html);
+
+        Readers.Words(reader, pdf).Should().ContainSingle().Which.Should().Equal(WordsOf(html));
+    }
+
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    [Arguments(Readers.Pdfium, "; opacity: 0.5")]
+    [Arguments(Readers.Ghostscript, "; opacity: 0.5")]
+    public async Task Words_round_a_colour_glyph_read_in_the_order_of_the_HTML(string reader, string style = "")
+    {
+        var html = $$"""
+            <style>body { font: 11pt 'Liberation Sans', 'Pinata Colour V0'; margin: 0 } td { border: 1pt solid black; padding: 3pt }</style>
+            <p>Above 😀😁 the table.</p>
+            <table style="border-spacing: 2pt{{style}}"><tr><td>First 😀😀 cell</td><td>Second 😁 cell</td></tr></table>
+            <p>Below 😁 it.</p>
+            """;
+        var options = Renderers.Options();
+        options.Fonts.Add(await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "ColourFonts", "PinataColourV0.ttf")));
+
+        var pdf = await Renderers.RenderAsync(html, new HtmlDocumentRenderer(options));
+
+        // Neither reader gives the characters outside the basic plane everywhere.
+        Readers.Words(reader, pdf).Should().ContainSingle().Which.Where(word => char.IsAsciiLetter(word[0])).Should()
+            .Equal(WordsOf(html).Where(word => char.IsAsciiLetter(word[0])));
+        Readers.Render(reader, pdf, 72).Should().ContainSingle().Which.BoundsOf((0, 255, 0)).Should().NotBeNull();
+    }
+
+    /// <summary>A reader colours the whole of a pixel that the edge of the page's content cuts, so text that ends just before the edge can show.</summary>
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task Text_cut_by_the_edge_of_the_page_stays_under_what_is_painted_later(string reader)
+    {
+        const string html = """
+            <style>@page { margin: 10pt } body { margin: 0; font: 11pt 'Liberation Sans' } p { margin: 0 0 0 -6pt }</style>
+            <p>■</p>
+            <div style="position: absolute; top: -5pt; left: -5pt; width: 100pt; height: 50pt; background: white"></div>
+            """;
+
+        var pdf = await Renderers.RenderAsync(html);
+
+        Readers.Render(reader, pdf, 100).Should().ContainSingle().Which.Rgb.Should().OnlyContain(level => level == 255);
+    }
+
+    /// <summary>PdfPinata makes a font with no bold face bold with a line round each glyph, and a form takes over the state it is drawn in.</summary>
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task Faded_text_after_text_that_is_made_bold_is_not_bold(string reader)
+    {
+        const string style = "<style>body { font: 20pt 'Liberation Sans'; margin: 0 } div { opacity: 0.5 } b { font-family: 'Source Code Pro' }</style>";
+
+        var afterBold = await Renderers.RenderAsync(style + "<b>MMM</b><div>faded</div>");
+        var alone = await Renderers.RenderAsync(style + "<b style='color: white; font-weight: normal'>MMM</b><div>faded</div>");
+
+        var page = Readers.Render(reader, afterBold, 72).Should().ContainSingle().Subject;
+        page.Without(0, 0, page.Width, 65).PercentDifferentFrom(Readers.Render(reader, alone, 72).Should().ContainSingle().Subject).Should().Be(0);
+    }
+
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task A_background_cut_to_text_is_not_painted_where_there_is_no_text(string reader)
+    {
+        var pdf = await Renderers.RenderAsync("""
+            office<span style="border: 1pt solid white; color: white; background: linear-gradient(red, red); background-clip: text"><svg width="120" height="40"></svg></span>
+            """);
+
+        Readers.Render(reader, pdf, 72).Should().ContainSingle().Which.BoundsOf((255, 0, 0)).Should().BeNull();
+    }
+
     private static string[] WordsOfBody(string html) => WordsOf(html[html.IndexOf("<body", StringComparison.Ordinal)..]);
 
     private static string[] WordsOf(string html) => Renderers.Words(WebUtility.HtmlDecode(Markup().Replace(html, " ")));

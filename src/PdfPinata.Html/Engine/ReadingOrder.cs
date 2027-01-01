@@ -14,9 +14,6 @@ internal sealed class ReadingOrder
     /// <summary>After the last line of the page: where a footnote reads, and a page header or footer.</summary>
     public const int Last = int.MaxValue;
 
-    // A word is drawn where its line is, but for the rounding of its place.
-    private const double Rounding = 0.5;
-
     private readonly IReadOnlyList<TextRun> _lines;
     private readonly int[] _fromTheTop;
     private readonly double[] _tops;
@@ -49,14 +46,20 @@ internal sealed class ReadingOrder
     }
 
     /// <summary>The place of the line that has a point on the page, or null where no line has it.</summary>
-    /// <param name="x">The middle of a word.</param>
+    /// <param name="start">Where the word starts from the left.</param>
+    /// <param name="width">How wide the word is.</param>
     /// <param name="baseline">The baseline of the word. Of two lines that have the point, the one whose baseline is nearer is taken.</param>
     /// <param name="word">
     /// A word that the line has to have in its text. A word that reads from the right is drawn turned
     /// round, and not as its line has it, so it is of any line that has the point.
     /// </param>
-    public int? PlaceOf(double x, double baseline, string word)
+    /// <param name="isMoved">
+    /// Whether the word is drawn under a transform. It can then be a word of an SVG drawing or a frame, which are laid out
+    /// from zero and have no line, so the line has to have the word at the very place.
+    /// </param>
+    public int? PlaceOf(double start, double width, double baseline, string word, bool isMoved)
     {
+        var x = start + width / 2;
         var isTurned = word.AsSpan().ContainsAnyInRange('\u0590', '\u08FF') || word.AsSpan().ContainsAnyInRange('\uFB1D', '\uFEFC') || word.Contains('\uD802')
             || word.Contains('\uD803') || word.Contains('\uD83A') || word.Contains('\uD83B');
         int? place = null;
@@ -71,11 +74,20 @@ internal sealed class ReadingOrder
         {
             var line = _lines[_fromTheTop[i]];
             var away = Math.Abs(line.Baseline - baseline);
-            if (away < nearest && baseline <= line.Bounds.Bottom && x >= line.Bounds.Left - Rounding && x <= line.Bounds.Right + Rounding
-                && (isTurned || line.IsRtl || line.Text.Contains(word, StringComparison.Ordinal)))
+            if (away < nearest && baseline <= line.Bounds.Bottom && x >= line.Bounds.Left && x <= line.Bounds.Right
+                && (isTurned || line.IsRtl || (isMoved ? HasAt(line, start, word) : line.Text.Contains(word, StringComparison.Ordinal))))
                 (place, nearest) = (_fromTheTop[i], away);
         }
         return place;
+    }
+
+    private static bool HasAt(TextRun line, double start, string word)
+    {
+        const double rounding = 0.01;
+        for (var at = line.Text.IndexOf(word, StringComparison.Ordinal); at >= 0; at = line.Text.IndexOf(word, at + 1, StringComparison.Ordinal))
+            if (Math.Abs(line.CharacterOffsets[at] - start) <= rounding)
+                return true;
+        return false;
     }
 
     /// <summary>Whether a baseline is below every line of the page, as the text of a footnote is.</summary>

@@ -15,7 +15,7 @@ internal static class Readers
     public static IReadOnlyList<string[]> Words(string reader, byte[] pdf) => (reader switch
     {
         Pdfium => Support.Pdfium.Text(pdf),
-        Ghostscript => Support.Ghostscript.Text(pdf),
+        Ghostscript => Support.Ghostscript.TextAsWritten(pdf),
         _ => throw new ArgumentOutOfRangeException(nameof(reader), reader, "There is no such reader."),
     }).Select(Renderers.Words).ToArray();
 }

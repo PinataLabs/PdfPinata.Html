@@ -14,6 +14,13 @@ internal sealed partial class PdfCanvas
 
     private const double RootOfTwo = 1.4142135623730951;
 
+    /// <summary>
+    /// The engine can write a repeating gradient out as millions of stops. A list this long whose
+    /// repeat cannot be found has repeats too short to see, or a thousand stops in each, and is
+    /// painted as its average.
+    /// </summary>
+    private const int MostStopsInAFile = 4000;
+
     public override void DrawLine(Pen pen, double x1, double y1, double x2, double y2)
     {
         if (ToXPen(pen) is { } stroke)
@@ -82,16 +89,28 @@ internal sealed partial class PdfCanvas
 
     /// <summary>
     /// Fills an area with a conic gradient. PdfPinata has no brush for one (PinataLabs/PdfPinata#672),
-    /// so the engine paints the gradient as a picture, and the area cuts the picture to its shape.
+    /// so the gradient is painted as a picture, and the area cuts the picture to its shape.
     /// A tile or a hatch is not drawn.
     /// </summary>
     private void FillWithPicture(Brush brush, XGraphicsPath area, Rect bounds)
     {
-        if (brush is not ConicGradientBrush || BeginRasterSurface(bounds) is not { } picture)
+        if (brush is not ConicGradientBrush conic)
+            return;
+        var repeat = RepeatedStops.One(conic.Stops, endsAreStops: false);
+        if (repeat is null && conic.Stops.Count > MostStopsInAFile)
+        {
+            var average = Average(conic.Stops);
+            Content.Draw(bounds, page => page.DrawPath(average, area));
+            return;
+        }
+        if (BeginRasterSurface(bounds) is not { } picture)
             return;
         using (picture)
         {
-            picture.Graphics.DrawRectangle(brush, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            if (repeat is null)
+                picture.Graphics.DrawRectangle(FromTheTop(conic), bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            else
+                PaintRepeating(picture.Surface, conic, repeat);
             _contentBox = null;
             Content.Draw(bounds, page =>
             {
@@ -100,6 +119,61 @@ internal sealed partial class PdfCanvas
                 PlaceRaster(page, picture.Surface);
                 page.Restore();
             });
+        }
+    }
+
+    /// <summary>
+    /// A conic gradient with its first colour from the top on, where the engine would paint the last one.
+    /// If its first two stops are at one place, the first is seen only before it, so the turn starts
+    /// earlier. Otherwise the turn can start at the first stop, and the brush does not say.
+    /// </summary>
+    private static ConicGradientBrush FromTheTop(ConicGradientBrush conic)
+    {
+        if (conic.Stops is not [{ Position: > 0 } first, var second, ..] || second.Position != first.Position || conic.Stops[^1].Position > Math.Tau)
+            return conic;
+        return new ConicGradientBrush(conic.Center, conic.OuterRadius, [first with { Position = 0 }, .. conic.Stops], [0, .. conic.AnglesRadians]);
+    }
+
+    /// <summary>
+    /// Paints a conic gradient that repeats. The engine looks through the stops of all the repeats for
+    /// each pixel, which takes minutes where they are short, and it does not fill a repeat that the
+    /// end of the turn cuts off.
+    /// </summary>
+    private void PaintRepeating(RasterSurface surface, ConicGradientBrush conic, IReadOnlyList<GradientStop> repeat)
+    {
+        var (start, length) = (repeat[0].Position, repeat[^1].Position - repeat[0].Position);
+        var turnStart = RepeatedStops.StartOfTurn(conic.Stops, repeat);
+        var pixels = surface.Pixels;
+        for (var y = 0; y < surface.Height; y++)
+        {
+            context.ThrowIfStopped();
+            for (var x = 0; x < surface.Width; x++)
+            {
+                var angle = Math.Atan2((surface.GridX + x + 0.5) / surface.PixelsPerUnitX - conic.Center.X, conic.Center.Y - (surface.GridY + y + 0.5) / surface.PixelsPerUnitY);
+                angle = turnStart + Modulo(angle - turnStart, Math.Tau);
+                var at = start + Modulo(angle - start, length);
+                var next = 1;
+                while (next < repeat.Count - 1 && repeat[next].Position <= at)
+                    next++;
+                var (from, to) = (repeat[next - 1], repeat[next]);
+                var share = to.Position > from.Position ? Math.Clamp((at - from.Position) / (to.Position - from.Position), 0, 1) : 1;
+                var (one, other) = (Premultiplied(from.PaintColor), Premultiplied(to.PaintColor));
+                var pixel = pixels.Slice((y * surface.Width + x) * 4, 4);
+                pixel[0] = Mixed(one.R, other.R);
+                pixel[1] = Mixed(one.G, other.G);
+                pixel[2] = Mixed(one.B, other.B);
+                pixel[3] = Mixed(one.A, other.A);
+
+                byte Mixed(double first, double second) => (byte)Math.Round(first + (second - first) * share);
+            }
+        }
+
+        static double Modulo(double value, double by) => value - by * Math.Floor(value / by);
+
+        static (double R, double G, double B, double A) Premultiplied(PaintColor colour)
+        {
+            var (red, green, blue) = colour.ToRgb();
+            return (red * colour.A / 255.0, green * colour.A / 255.0, blue * colour.A / 255.0, colour.A);
         }
     }
 
@@ -147,14 +221,8 @@ internal sealed partial class PdfCanvas
             }
             if (tile.TextReads is { } place)
                 reads = Math.Min(reads ?? place, place);
-            // The engine makes a tile as large as the page for an element of a line or two, and the rest of the tile is clear.
-            // A form is at least a point wide and high, so a smaller tile is drawn past its rectangle.
-            if (tile.Inked is { } onTile && Rect.Intersect(onTile, new Rect(0, 0, tile.Form.PointWidth, tile.Form.PointHeight)) is { IsEmpty: false } shown)
-            {
-                var (across, down) = (bounds.Width / tile.Width, bounds.Height / tile.Height);
-                var drawn = new Rect(bounds.X + shown.X * across, bounds.Y + shown.Y * down, shown.Width * across, shown.Height * down);
+            if (InkOf(tile, bounds) is { } drawn)
                 inked = Rect.Union(inked ?? drawn, drawn);
-            }
         }
         var box = inked ?? new Rect(bounds.X, bounds.Y, 0, 0);
         if (reads is { } first)
@@ -166,6 +234,19 @@ internal sealed partial class PdfCanvas
         {
             Content.Draw(box, draw);
         }
+    }
+
+    /// <summary>
+    /// The box of what a tile shows when it is drawn over the whole of a rectangle, or null where it is clear. The engine makes a
+    /// tile as large as the page for an element of a line or two, and the rest of the tile is clear.
+    /// </summary>
+    private static Rect? InkOf(PdfTile tile, Rect bounds)
+    {
+        // A form is at least a point wide and high, so a smaller tile is drawn past its rectangle.
+        if (tile.Inked is not { } inked || Rect.Intersect(inked, new Rect(0, 0, tile.Form.PointWidth, tile.Form.PointHeight)) is not { IsEmpty: false } shown)
+            return null;
+        var (across, down) = (bounds.Width / tile.Width, bounds.Height / tile.Height);
+        return new Rect(bounds.X + shown.X * across, bounds.Y + shown.Y * down, shown.Width * across, shown.Height * down);
     }
 
     private void Place(XGraphics page, Image image, Rect destRect)
@@ -197,7 +278,7 @@ internal sealed partial class PdfCanvas
         return Rect.FromLTRB(line.Left - reach, line.Top - reach, line.Right + reach, line.Bottom + reach);
     }
 
-    private static XBrush? ToXBrush(Brush brush) => brush switch
+    private XBrush? ToXBrush(Brush brush) => brush switch
     {
         SolidBrush solid => new XSolidBrush(ToXColor(solid.PaintColor)),
         // SVG paints the last colour where the gradient ends at the point it starts from.
@@ -209,9 +290,17 @@ internal sealed partial class PdfCanvas
         _ => null,
     };
 
-    private static XLinearGradientBrush ToXBrush(LinearGradientBrush linear)
+    private XLinearGradientBrush ToXBrush(LinearGradientBrush linear)
     {
-        var (from, to, stops) = ToXStops(linear.Stops, earliest: double.NegativeInfinity);
+        var line = linear.Stops;
+        if (linear.Spread == GradientSpread.Repeat)
+        {
+            var repeat = RepeatedStops.One(line);
+            if (repeat is null ? line.Count > MostStopsInAFile : IsTooFineForALine(repeat, linear))
+                return Average(repeat ?? line);
+            line = repeat ?? line;
+        }
+        var (from, to, stops) = ToXStops(line, earliest: double.NegativeInfinity);
         return new XLinearGradientBrush(Along(from), Along(to), stops)
         {
             ExtendLeft = true, ExtendRight = true, Repeat = linear.Spread == GradientSpread.Repeat,
@@ -225,12 +314,15 @@ internal sealed partial class PdfCanvas
     /// PdfPinata's radial gradient runs between two circles. An ellipse is the circle of its
     /// horizontal radius, squashed towards the line through its centre.
     /// </summary>
-    private static XRadialGradientBrush ToXBrush(RadialGradientBrush radial)
+    private static XBaseGradientBrush ToXBrush(RadialGradientBrush radial)
     {
+        var repeat = radial.Spread == GradientSpread.Repeat ? RepeatedStops.One(radial.Stops) : null;
+        if (repeat is null && radial.Spread == GradientSpread.Repeat && radial.Stops.Count > MostStopsInAFile)
+            return Average(radial.Stops);
         var squash = radial.RadiusY / radial.RadiusX;
         var focus = new XPoint(radial.Focus.X, radial.Center.Y + (radial.Focus.Y - radial.Center.Y) / squash);
         var toEllipse = new XMatrix(1, 0, 0, squash, 0, radial.Center.Y * (1 - squash));
-        var line = radial.Spread == GradientSpread.Repeat ? MovedPastStart(radial.Stops) : radial.Stops;
+        var line = radial.Spread == GradientSpread.Repeat ? MovedPastStart(repeat ?? radial.Stops) : radial.Stops;
         // PDFium reads the colours at 256 places and takes the last of them, short of the end, for all that lies beyond the circle.
         const double ShareWhereTheLastPlaceIsStillAMixture = 1.0 / 16, PastTheLastPlace = 129.0 / 128;
         if (radial.Spread != GradientSpread.Repeat && line is [.., var before, var last] && Math.Max(last.Position, 1) is var end
@@ -244,6 +336,31 @@ internal sealed partial class PdfCanvas
             ExtendLeft = true, ExtendRight = true, Repeat = radial.Spread == GradientSpread.Repeat,
             Transform = radial.Transform is { } own ? toEllipse * ToXMatrix(own) : toEllipse,
         };
+    }
+
+    /// <summary>
+    /// Where neither reader can show a linear gradient's repeats. PDFium reads its colours at 256
+    /// places, and Ghostscript leaves most of it white when it has about a thousand pieces. The line of
+    /// a long element crosses many pages, and PdfPinata writes the repeats that one page can show.
+    /// </summary>
+    private bool IsTooFineForALine(IReadOnlyList<GradientStop> repeat, LinearGradientBrush linear)
+    {
+        const int PlacesPdfiumReads = 256, PiecesGhostscriptDraws = 750;
+        var (across, down) = (linear.End.X - linear.Start.X, linear.End.Y - linear.Start.Y);
+        var partOnThePage = Math.Min(1, (Math.Abs(across) * width + Math.Abs(down) * height) / (across * across + down * down));
+        var repeats = partOnThePage / (repeat[^1].Position - repeat[0].Position);
+        var pieces = repeat.Zip(repeat.Skip(1)).Count(pair => pair.Second.Position > pair.First.Position);
+        return repeats > PlacesPdfiumReads && repeats * pieces > PiecesGhostscriptDraws;
+    }
+
+    /// <summary>The average colour of some stops. PdfPinata paints it for a repeating gradient that has no length to repeat along.</summary>
+    private static XLinearGradientBrush Average(IReadOnlyList<GradientStop> stops)
+    {
+        // A hundred repeats or more have the average of them all, and a copy of millions of stops takes gigabytes.
+        const int Enough = 100_000;
+        var nowhere = new XPoint(0, 0);
+        IReadOnlyList<GradientStop> some = stops.Count > Enough ? [.. stops.Take(Enough)] : stops;
+        return new XLinearGradientBrush(nowhere, nowhere, ToXStops(some, earliest: double.NegativeInfinity).Stops) { Repeat = true };
     }
 
     /// <summary>
@@ -297,7 +414,7 @@ internal sealed partial class PdfCanvas
         int Mixed(double one, double other) => (int)Math.Round(one + (other - one) * share);
     }
 
-    private static XPen? ToXPen(Pen pen)
+    private XPen? ToXPen(Pen pen)
     {
         if (pen.Paint is null || ToXBrush(pen.Paint) is not { } stroke)
             return null;

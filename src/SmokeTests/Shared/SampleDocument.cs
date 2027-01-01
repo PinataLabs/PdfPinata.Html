@@ -11,6 +11,8 @@ internal static class SampleDocument
         <head>
         <style>
         @font-face { font-family: 'Web Font'; src: url(data:font/otf;base64,{{font}}) format('opentype'); }
+        @font-face { font-family: 'Paints'; src: url(data:font/ttf;base64,{{paints}}); }
+        @font-face { font-family: 'Drawings'; src: url(data:font/ttf;base64,{{drawings}}); }
         @page { size: A5; margin: 40pt; @top-center { content: 'Page ' counter(page) ' of ' counter(pages); } }
         body { font-family: 'Liberation Sans'; font-size: 11pt; }
         h1, th { font-weight: normal; }
@@ -34,6 +36,7 @@ internal static class SampleDocument
         <div class="box blurred"></div>
         <div class="second">
         <p>The second page.</p>
+        <p style="font-size: 30pt"><span style="font-family: Paints">&#x1F602;</span><span style="font-family: Drawings">&#x1F600;</span></p>
         <img src="data:image/png;base64,{{image}}" alt="" width="200">
         <img src="data:image/jpeg;base64,{{jpeg}}" alt="" width="80">
         <img src="data:image/gif;base64,{{gif}}" alt="" width="40">
@@ -50,6 +53,8 @@ internal static class SampleDocument
         options.Fonts.Add(Resource("LiberationSans-Regular.ttf"));
         var html = Html
             .Replace("{{font}}", Convert.ToBase64String(Resource("SourceCodePro-Regular.otf")))
+            .Replace("{{paints}}", Convert.ToBase64String(Resource("PinataColourV1.ttf")))
+            .Replace("{{drawings}}", Convert.ToBase64String(Resource("PinataSvg.ttf")))
             .Replace("{{image}}", Convert.ToBase64String(Resource("image.png")))
             .Replace("{{jpeg}}", Convert.ToBase64String(Resource("image.jpg")))
             .Replace("{{gif}}", Convert.ToBase64String(Resource("image.gif")))

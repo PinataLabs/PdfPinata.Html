@@ -63,7 +63,7 @@ internal sealed partial class PdfCanvas
     {
         var metrics = font.Typeface!.Metrics;
         DrawRun(str, font, color, point.X, point.Y + font.Size * metrics.CellAscent / metrics.UnitsPerEm, letterSpacing,
-            features ?? ShapeSettings.Default);
+            features ?? ShapeSettings.Default, fontPalette);
     }
 
     /// <summary>
@@ -96,12 +96,12 @@ internal sealed partial class PdfCanvas
             BoxAlignment.End => rect.Y + rect.Height - descent,
             _ => rect.Y + ascent,
         };
-        DrawRun(str, font, color, x, baseline, letterSpacing: 0, ShapeSettings.Default, isOfALine: false);
+        DrawRun(str, font, color, x, baseline, letterSpacing: 0, ShapeSettings.Default, palette: null, isOfALine: false);
     }
 
     /// <summary>Draws a word. The text of a page margin box is of no line that says where it reads.</summary>
     private void DrawRun(string str, Font font, PaintColor color, double x, double baseline, double letterSpacing, ShapeSettings settings,
-        bool isOfALine = true)
+        FontPalette? palette, bool isOfALine = true)
     {
         if (str.Length == 0)
             return;
@@ -140,10 +140,17 @@ internal sealed partial class PdfCanvas
 
         var run = new ShapedRun(glyphs, unitsPerEm, settings.ReverseForDisplay ? XTextDirection.RightToLeft : XTextDirection.LeftToRight);
         if (isOfALine)
-            NoteLine(str, x + run.WidthAt(font.Size) / 2, baseline);
-        var (drawn, fill, at) = (ToXFont(font), TextBrush(color), new XPoint(x, baseline));
-        Content.KeepText(_reads, InkOf(run, str, font, at), fill.Color.A >= 1, IsMadeBold(font), page => page.DrawShapedRun(run, str, drawn, fill, at));
+            NoteLine(str, x, run.WidthAt(font.Size), baseline);
+        if (!TryDrawInColour(str, font, glyphs, run.Direction, color, x, baseline, palette))
+            KeepRun(run, str, font, ToXFont(font), TextBrush(color), new XPoint(x, baseline));
     }
+
+    private void KeepRun(ShapedRun run, string text, Font font, XFont drawn, XSolidBrush fill, XPoint at) =>
+        Content.KeepText(_reads, InkOf(run, text, font, at), fill.Color.A, IsMadeBold(font), page =>
+        {
+            context.ThrowIfStopped();
+            page.DrawShapedRun(run, text, drawn, fill, at);
+        });
 
     public override void DrawGlyphs(IReadOnlyList<GlyphPlacement> glyphs, Font font, PaintColor color)
     {
@@ -153,22 +160,28 @@ internal sealed partial class PdfCanvas
         NoteText(_reads);
         foreach (var glyph in glyphs)
         {
-            var run = new ShapedRun([new ShapedGlyph((ushort)glyph.GlyphIndex, 0, typeface.GetAdvance((ushort)glyph.GlyphIndex))],
-                typeface.Metrics.UnitsPerEm);
+            ShapedGlyph[] only = [new((ushort)glyph.GlyphIndex, 0, typeface.GetAdvance((ushort)glyph.GlyphIndex))];
             // A glyph reached by its number alone stands for no character, and a run has to name one.
-            var (text, at) = (string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text, new XPoint(glyph.X, glyph.Y));
-            Content.KeepText(_reads, InkOf(run, glyph.Text, font, at), fill.Color.A >= 1, IsMadeBold(font), page => page.DrawShapedRun(run, text, drawn, fill, at));
+            var text = string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text;
+            if (!TryDrawInColour(text, font, only, XTextDirection.LeftToRight, color, glyph.X, glyph.Y, palette: null))
+                KeepRun(new ShapedRun(only, typeface.Metrics.UnitsPerEm), text, font, drawn, fill, new XPoint(glyph.X, glyph.Y));
         }
     }
 
     /// <summary>Where the text drawn last reads among the text of the page. Text that the engine has no line for reads after the text drawn before it.</summary>
     private int _reads = ReadingOrder.First;
 
+    /// <summary>How the engine moves the content of a page whose margins are its own. Lines are given where this puts them.</summary>
+    private Matrix3x2 _toPage = Matrix3x2.Identity;
+
     /// <summary>Where the text on this canvas that reads first reads, or null where no text was drawn.</summary>
     public int? TextReads { get; private set; }
 
     private void NoteText(int reads)
     {
+        // The form of a colour glyph is kept and drawn in many places.
+        if (_inGlyph)
+            return;
         _reads = reads;
         TextReads = Math.Min(TextReads ?? reads, reads);
     }
@@ -178,7 +191,7 @@ internal sealed partial class PdfCanvas
     /// of a footnote, which is below all the lines of its page and reads after them, nor for the text
     /// of an SVG drawing or of a formula.
     /// </summary>
-    private void NoteLine(string word, double middle, double baseline)
+    private void NoteLine(string word, double start, double width, double baseline)
     {
         // The engine draws the space between two words before the second of them, so it is of the line of the first.
         if (order is null || string.IsNullOrWhiteSpace(word))
@@ -186,13 +199,10 @@ internal sealed partial class PdfCanvas
             NoteText(_reads);
             return;
         }
-        var drawn = Vector2.Transform(new Vector2((float)middle, (float)baseline), _transform);
-        // The engine says where a line was laid out, and a transform of the CSS draws it somewhere else. So a word that is
-        // not where a line with that word is can be of the line where it was laid out. A tile is drawn on where its content
-        // was laid out, and its transform need not lead to the page.
-        var laidOut = _transform.IsIdentity ? null : order.PlaceOf(middle, baseline, word);
-        var reads = ofPage ? order.PlaceOf(drawn.X, drawn.Y, word) ?? laidOut : laidOut ?? order.PlaceOf(drawn.X, drawn.Y, word);
-        NoteText(reads ?? (order.IsBelowAll(drawn.Y) ? ReadingOrder.Last : _reads));
+        // The engine says where a line was laid out, and a transform of the CSS only draws it somewhere else.
+        var place = order.PlaceOf(start + _toPage.M31, width, baseline + _toPage.M32, word, isMoved: _transform != _toPage);
+        var drawn = Vector2.Transform(new Vector2((float)(start + width / 2), (float)baseline), _transform);
+        NoteText(place ?? (order.IsBelowAll(drawn.Y) ? ReadingOrder.Last : _reads));
     }
 
     /// <summary>
@@ -242,13 +252,14 @@ internal sealed partial class PdfCanvas
 
     private static bool IsMadeBold(Font font) => (font.SyntheticStyle & SyntheticStyle.Bold) != 0;
 
-    private XFont ToXFont(Font font)
+    private XFont ToXFont(Font font, bool hidden = false)
     {
         var style = XFontStyle.Regular;
         if (IsMadeBold(font))
             style |= XFontStyle.Bold;
         if ((font.SyntheticStyle & SyntheticStyle.Italic) != 0)
             style |= XFontStyle.Italic;
-        return new XFont(context.FaceOf(font.Typeface!), font.Size, style);
+        var faces = context.FacesOf(font.Typeface!);
+        return new XFont(hidden || InvisibleText ? faces.Hidden : faces.Shown, font.Size, style);
     }
 }

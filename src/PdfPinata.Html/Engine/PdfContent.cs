@@ -17,23 +17,25 @@ namespace PdfPinata.Html.Engine;
 /// as it did, and only the text that cannot be written in its place reads out of order.
 /// </para>
 /// <para>
-/// PdfPinata writes text as one text object until something else is written. Ghostscript draws
-/// a text object in two ways. Up to its first transparent text it draws each glyph onto the page.
-/// From there on it draws the glyphs apart from the page, where a glyph takes the place of a glyph
-/// beneath it, and puts them on the page together. The two ways differ by a level of colour at the
-/// edge of a glyph, and by whole glyphs where transparent text lies over other text. So a text is
-/// written in the way it was drawn in, and text that shares a pixel with other text stays in one
-/// text object with it, or out of it.
+/// PdfPinata writes text as one text object until something else is written. In a PDF, a glyph takes
+/// the place of a glyph beneath it in the same text object (the "text knockout" of ISO 32000), which
+/// shows where the upper one is transparent. Ghostscript 10.08 was seen to do so from the first
+/// transparent text of a text object on, and PDFium not at all. So text that shares a pixel with
+/// other text stays in one text object with it, or out of it. Other text is not written after
+/// transparent text in one text object. Its edges can differ by a level or two of colour from how
+/// Ghostscript would draw it in the order the engine paints.
 /// </para>
 /// </remarks>
 internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposable
 {
+    /// <summary>A pixel at 72 pixels per inch, in points.</summary>
+    private const double Pixel = 1;
+
     /// <summary>
-    /// How far round its ink a drawing counts as being, in points. Two drawings that are closer than
-    /// a pixel can both colour that pixel, and then the order still shows. Twice this is a pixel at 72
-    /// pixels per inch.
+    /// How far round its ink a drawing counts as being. Two drawings that are closer than a pixel can both colour that pixel,
+    /// and then the order still shows.
     /// </summary>
-    private const double Reach = 0.5;
+    private const double Reach = Pixel / 2;
 
     /// <summary>A box for ink that cannot be bounded. It lies under everything.</summary>
     private static readonly Rect Everywhere = Rect.FromLTRB(-1e9, -1e9, 1e9, 1e9);
@@ -43,9 +45,6 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
 
     /// <summary>The number of the text object that PdfPinata would write text in, were the text written now.</summary>
     private int _textObject;
-
-    /// <summary>The piece with the last transparent text of the text object that text is now drawn in, or null where it has none.</summary>
-    private (int TextObject, Kept Piece)? _transparent;
 
     private int _keeps;
 
@@ -71,7 +70,7 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
         var shown = _pushed is null ? Everywhere : _pushed.Shown;
         // A reader can colour the whole of a pixel that a clip cuts.
         if (clip is { } within && shown is { } outer)
-            shown = Shared(outer, Rect.Inflate(Through(toSurface, within), Reach, Reach));
+            shown = Shared(outer, Rect.Inflate(Through(toSurface, within), Pixel, Pixel));
         _pushed = new Pushed(_pushed, set, toSurface, shown);
         (_textObject, _written) = (_textObject + 1, null);
         PageFor(madeBold: false).Save();
@@ -106,18 +105,18 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
     /// was drawn in, and text drawn over kept text does not read before it.
     /// </param>
     /// <param name="bounds">What the text can colour, in the units the engine draws in.</param>
-    /// <param name="isOpaque">False for text that is partly or fully transparent.</param>
+    /// <param name="opacity">How opaque the text is, from 0 to 1.</param>
     /// <param name="isMadeBold">
     /// True for text of a font with no bold face, which PdfPinata makes bold with a line round each glyph.
     /// </param>
     /// <param name="draw">Draws it, now or when the text is written.</param>
-    public void KeepText(int place, Rect bounds, bool isOpaque, bool isMadeBold, Action<XGraphics> draw) =>
-        Keep(place, bounds, draw, _textObject, isOpaque, isMadeBold);
+    public void KeepText(int place, Rect bounds, double opacity, bool isMadeBold, Action<XGraphics> draw) =>
+        Keep(place, bounds, draw, _textObject, opacity, isMadeBold);
 
     /// <summary>Keeps a picture that has text in it, as <see cref="KeepText"/> keeps text.</summary>
-    public void KeepPicture(int place, Rect bounds, Action<XGraphics> draw) => Keep(place, bounds, draw, textObject: null, isOpaque: true, isMadeBold: false);
+    public void KeepPicture(int place, Rect bounds, Action<XGraphics> draw) => Keep(place, bounds, draw, textObject: null, opacity: 1, isMadeBold: false);
 
-    private void Keep(int place, Rect bounds, Action<XGraphics> draw, int? textObject, bool isOpaque, bool isMadeBold)
+    private void Keep(int place, Rect bounds, Action<XGraphics> draw, int? textObject, double opacity, bool isMadeBold)
     {
         if (!keepsText)
         {
@@ -131,12 +130,10 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
         else if (isMadeBold != _keepsBold)
             textObject = ++_textObject;
         _keepsBold = isMadeBold;
-        var kept = new Kept(_pushed, textObject, isOpaque, isMadeBold, OnSurface(bounds), (_keeps++, draw));
+        var kept = new Kept(_pushed, textObject, opacity, isMadeBold, OnSurface(bounds), (_keeps++, draw));
         if (kept.Box is { } inked)
             Inked = Rect.Union(Inked ?? inked, inked);
-        // Ghostscript draws opaque text that comes after transparent text of its text object apart from the page.
-        var drawnApartWith = isOpaque && _transparent is var (of, leader) && of == textObject ? leader : null;
-        var beneath = _kept.FindAll(before => before == drawnApartWith || before.Overlaps(kept));
+        var beneath = _kept.FindAll(before => before.Overlaps(kept));
         foreach (var before in beneath)
             place = Math.Max(place, before.Place);
         var piece = textObject is { } own ? Joined(beneath, own) ?? LineAt(own, place) : null;
@@ -145,8 +142,6 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
         else
             piece.Join(kept);
         piece.Place = place;
-        if (textObject is { } drawnIn && (!isOpaque || drawnApartWith is not null))
-            _transparent = (drawnIn, piece);
     }
 
     /// <summary>Joins the pieces of a text object into the first of them. Gives that piece, or null where there is none.</summary>
@@ -182,7 +177,7 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
     {
         int? last = null;
         foreach (var kept in _kept)
-            if (kept.Place >= (last ?? int.MinValue) && kept.Box is { } inked && inked.IntersectsWith(box))
+            if (kept.Place >= (last ?? int.MinValue) && kept.Colours is { } inked && inked.IntersectsWith(box))
                 last = kept.Place;
         return last;
     }
@@ -231,9 +226,9 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
     private void Change(Pushed? from, Pushed? to)
     {
         PageFor(madeBold: false);
-        var shared = to;
-        while (shared is not null && !IsIn(shared, from))
-            shared = shared.Outer;
+        var (shared, other) = (to, from);
+        while (shared != other)
+            (shared, other) = (shared?.Depth ?? 0) >= (other?.Depth ?? 0) ? (shared!.Outer, other) : (shared, other!.Outer);
         for (var taken = from; taken != shared; taken = taken!.Outer)
             graphics.Restore();
         var wanted = new Stack<Pushed>();
@@ -245,13 +240,6 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
             next.Set(graphics);
         }
         _written = null;
-    }
-
-    private static bool IsIn(Pushed pushed, Pushed? innermost)
-    {
-        while (innermost is not null && innermost.Depth > pushed.Depth)
-            innermost = innermost.Outer;
-        return innermost == pushed;
     }
 
     /// <summary>
@@ -302,19 +290,22 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
     }
 
     /// <summary>A piece of kept text: text of one text object that is written together, in the order it was drawn in.</summary>
-    private sealed class Kept(Pushed? pushed, int? textObject, bool isOpaque, bool isMadeBold, Rect? box, (int Order, Action<XGraphics> Draw) draw)
+    private sealed class Kept(Pushed? pushed, int? textObject, double opacity, bool isMadeBold, Rect? box, (int Order, Action<XGraphics> Draw) draw)
     {
         public Pushed? Pushed => pushed;
 
         /// <summary>The number of the text object that PdfPinata would have written the text in, or null for a picture.</summary>
         public int? TextObject => textObject;
 
-        public bool IsOpaque { get; private set; } = isOpaque;
+        public bool IsOpaque { get; private set; } = opacity >= 1;
 
         public bool IsMadeBold => isMadeBold;
 
         /// <summary>The box of its ink, or null where the clips let none of it show.</summary>
         public Rect? Box { get; private set; } = box;
+
+        /// <summary>The box of the ink that is not fully transparent. What is painted over the rest can be painted before it.</summary>
+        public Rect? Colours { get; private set; } = opacity > 0 ? box : null;
 
         public List<(int Order, Action<XGraphics> Draw)> Draws { get; } = [draw];
 
@@ -324,12 +315,14 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
 
         public void Join(Kept other)
         {
-            Box = other.Box is { } added && Box is { } sofar ? Rect.Union(sofar, added) : other.Box ?? Box;
+            (Box, Colours) = (Both(Box, other.Box), Both(Colours, other.Colours));
             IsOpaque &= other.IsOpaque;
             var isInOrder = Draws[^1].Order < other.Draws[0].Order;
             Draws.AddRange(other.Draws);
             if (!isInOrder)
                 Draws.Sort((one, next) => one.Order.CompareTo(next.Order));
+
+            static Rect? Both(Rect? one, Rect? next) => one is { } first && next is { } second ? Rect.Union(first, second) : one ?? next;
         }
     }
 }

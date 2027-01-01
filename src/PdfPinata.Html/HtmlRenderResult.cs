@@ -4,13 +4,14 @@ namespace PdfPinata.Html;
 public sealed class HtmlRenderResult
 {
     internal HtmlRenderResult(int pageCount, IReadOnlyList<string> missingFontFamilies, IReadOnlyList<string> unreadableFontFamilies,
-        IReadOnlyList<string> refusedResources, IReadOnlyList<string> missingResources)
+        IReadOnlyList<string> fontsWithUndrawnGlyphs, IReadOnlyList<string> refusedResources, IReadOnlyList<string> missingResources)
     {
         RefusedResources = refusedResources;
         MissingResources = missingResources;
         PageCount = pageCount;
         MissingFontFamilies = missingFontFamilies;
         UnreadableFontFamilies = unreadableFontFamilies;
+        FontsWithUndrawnGlyphs = fontsWithUndrawnGlyphs;
     }
 
     /// <summary>The number of pages added to the end of the document.</summary>
@@ -31,14 +32,27 @@ public sealed class HtmlRenderResult
     public IReadOnlyList<string> MissingFontFamilies { get; }
 
     /// <summary>
-    /// The families of the <c>@font-face</c> rules whose font could not be read, each once. The text
-    /// took another font of the family, or the family is in <see cref="MissingFontFamilies"/> too. A
-    /// rule is not listed where a later source of it, or a later rule for the same weight, style and
+    /// The families of the <c>@font-face</c> rules whose font could not be read, or has colour glyphs
+    /// that are too much to draw, each once. The text took another font of the family, or the family
+    /// is in <see cref="MissingFontFamilies"/> too. A rule is not listed where a later source of it, or a later rule for the same weight, style and
     /// characters, could be read, nor for a font that is in <see cref="RefusedResources"/> or
     /// <see cref="MissingResources"/>.
     /// </summary>
     /// <remarks>In a browser a WOFF2 font cannot be read, because .NET has no Brotli decoder there.</remarks>
     public IReadOnlyList<string> UnreadableFontFamilies { get; }
+
+    /// <summary>
+    /// The colour fonts that left a place empty on a page, each once. The font was found and used, but
+    /// has nothing that can be drawn for a character: no outline, and no colour picture or paint that
+    /// can be read. Or it lacks the character, as every other font does, and has no missing-glyph box.
+    /// The character can still be copied. A colour glyph that is drawn in the colour of the text
+    /// because its colours cannot be drawn is not listed.
+    /// </summary>
+    /// <remarks>
+    /// A font is listed by the full name its file gives itself, such as <c>Noto Color Emoji</c>, and not by
+    /// the family that the HTML names. Text in a picture that the engine draws, such as a blur, is not looked at.
+    /// </remarks>
+    public IReadOnlyList<string> FontsWithUndrawnGlyphs { get; }
 
     /// <summary>
     /// The addresses the HTML refers to and may not have, each once: those the loader refused, or,

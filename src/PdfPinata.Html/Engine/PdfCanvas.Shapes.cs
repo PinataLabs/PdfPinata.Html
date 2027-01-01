@@ -114,18 +114,18 @@ internal sealed partial class PdfCanvas
     /// each pixel, which takes minutes where they are short, and it does not fill a repeat that the
     /// end of the turn cuts off.
     /// </summary>
-    private static void PaintRepeating(RasterSurface surface, ConicGradientBrush conic, IReadOnlyList<GradientStop> repeat)
+    private void PaintRepeating(RasterSurface surface, ConicGradientBrush conic, IReadOnlyList<GradientStop> repeat)
     {
-        const double Turn = 2 * Math.PI;
         var (start, length) = (repeat[0].Position, repeat[^1].Position - repeat[0].Position);
-        // The brush does not say where the turn starts, only that it is not between its stops. CSS starts at the top unless the gradient says otherwise.
-        var turnStart = Math.Clamp(0, conic.Stops[^1].Position - Turn, Math.Max(conic.Stops[0].Position, conic.Stops[^1].Position - Turn));
+        var turnStart = RepeatedStops.StartOfTurn(conic.Stops, repeat);
         var pixels = surface.Pixels;
         for (var y = 0; y < surface.Height; y++)
+        {
+            context.ThrowIfStopped();
             for (var x = 0; x < surface.Width; x++)
             {
                 var angle = Math.Atan2((surface.GridX + x + 0.5) / surface.PixelsPerUnitX - conic.Center.X, conic.Center.Y - (surface.GridY + y + 0.5) / surface.PixelsPerUnitY);
-                angle = turnStart + Modulo(angle - turnStart, Turn);
+                angle = turnStart + Modulo(angle - turnStart, Math.Tau);
                 var at = start + Modulo(angle - start, length);
                 var next = 1;
                 while (next < repeat.Count - 1 && repeat[next].Position <= at)
@@ -141,6 +141,7 @@ internal sealed partial class PdfCanvas
 
                 byte Mixed(double first, double second) => (byte)Math.Round(first + (second - first) * share);
             }
+        }
 
         static double Modulo(double value, double by) => value - by * Math.Floor(value / by);
 
@@ -190,7 +191,7 @@ internal sealed partial class PdfCanvas
         }
     }
 
-    private static XBrush? ToXBrush(Brush brush) => brush switch
+    private XBrush? ToXBrush(Brush brush) => brush switch
     {
         SolidBrush solid => new XSolidBrush(ToXColor(solid.PaintColor)),
         // SVG paints the last colour where the gradient ends at the point it starts from.
@@ -202,13 +203,13 @@ internal sealed partial class PdfCanvas
         _ => null,
     };
 
-    private static XLinearGradientBrush ToXBrush(LinearGradientBrush linear)
+    private XLinearGradientBrush ToXBrush(LinearGradientBrush linear)
     {
         var line = linear.Stops;
         if (linear.Spread == GradientSpread.Repeat)
         {
             var repeat = RepeatedStops.One(line);
-            if (repeat is null ? line.Count > MostStopsInAFile : IsTooFineForALine(repeat))
+            if (repeat is null ? line.Count > MostStopsInAFile : IsTooFineForALine(repeat, linear))
                 return Average(repeat ?? line);
             line = repeat ?? line;
         }
@@ -252,12 +253,15 @@ internal sealed partial class PdfCanvas
 
     /// <summary>
     /// Where neither reader can show a linear gradient's repeats. PDFium reads its colours at 256
-    /// places, and Ghostscript leaves the end of it white when it has about a thousand pieces.
+    /// places, and Ghostscript leaves most of it white when it has about a thousand pieces. The line of
+    /// a long element crosses many pages, and PdfPinata writes the repeats that one page can show.
     /// </summary>
-    private static bool IsTooFineForALine(IReadOnlyList<GradientStop> repeat)
+    private bool IsTooFineForALine(IReadOnlyList<GradientStop> repeat, LinearGradientBrush linear)
     {
         const int PlacesPdfiumReads = 256, PiecesGhostscriptDraws = 750;
-        var repeats = 1 / (repeat[^1].Position - repeat[0].Position);
+        var (across, down) = (linear.End.X - linear.Start.X, linear.End.Y - linear.Start.Y);
+        var partOnThePage = Math.Min(1, (Math.Abs(across) * width + Math.Abs(down) * height) / (across * across + down * down));
+        var repeats = partOnThePage / (repeat[^1].Position - repeat[0].Position);
         var pieces = repeat.Zip(repeat.Skip(1)).Count(pair => pair.Second.Position > pair.First.Position);
         return repeats > PlacesPdfiumReads && repeats * pieces > PiecesGhostscriptDraws;
     }
@@ -265,8 +269,11 @@ internal sealed partial class PdfCanvas
     /// <summary>The average colour of some stops. PdfPinata paints it for a repeating gradient that has no length to repeat along.</summary>
     private static XLinearGradientBrush Average(IReadOnlyList<GradientStop> stops)
     {
+        // A hundred repeats or more have the average of them all, and a copy of millions of stops takes gigabytes.
+        const int Enough = 100_000;
         var nowhere = new XPoint(0, 0);
-        return new XLinearGradientBrush(nowhere, nowhere, ToXStops(stops, earliest: double.NegativeInfinity).Stops) { Repeat = true };
+        IReadOnlyList<GradientStop> some = stops.Count > Enough ? [.. stops.Take(Enough)] : stops;
+        return new XLinearGradientBrush(nowhere, nowhere, ToXStops(some, earliest: double.NegativeInfinity).Stops) { Repeat = true };
     }
 
     /// <summary>
@@ -320,7 +327,7 @@ internal sealed partial class PdfCanvas
         int Mixed(double one, double other) => (int)Math.Round(one + (other - one) * share);
     }
 
-    private static XPen? ToXPen(Pen pen)
+    private XPen? ToXPen(Pen pen)
     {
         if (pen.Paint is null || ToXBrush(pen.Paint) is not { } stroke)
             return null;

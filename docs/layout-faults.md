@@ -28,6 +28,8 @@ These faults are in PeachBrackets 0.10.2. [The comparison with a browser](browse
 - **`var()` does nothing in an `@page` rule.** A page header with `font-family: var(--brand)` takes the fallback font. Write the value itself.
 - **SVG text does not find a font whose name has a comma, or has a word that is not a CSS identifier,** such as `3of9 Barcode`. If an attribute names it, nothing is reported. Use an `@font-face` rule to give the font a plain name.
 - **Page headers can take a font of another header's list.** This occurs if their lists all start with the default font of the platform (Segoe UI on Windows), and that font is not there. All then take the font that is next in the first list. Do not start the list with that font.
+- **A `conic-gradient()` whose first colour does not start at 0 has its last colour there.** In `conic-gradient(#ccc 25%, #fff 0 50%, #ccc 0 75%, #fff 0)`, a common way to write a checkerboard, the first quarter is white. Write the 0: `conic-gradient(#ccc 0 25%, #fff 0 50%, #ccc 0 75%, #fff 0)`.
+- **A repeating linear or radial gradient whose last two stops are at the same place loses the colours before them.** `repeating-linear-gradient(red, blue 20px, red 20px)` is all red. Leave the last stop out, because the next repeat starts with that colour: `repeating-linear-gradient(red, blue 20px)`.
 - **A `repeating-radial-gradient()` can repeat at the wrong length outside its radius.** This occurs if its first stop is not at the middle and its radius is too small to show where two repeats start. Give it a larger radius, with its stops as lengths and not percentages. The rings stay the same:
 
   ```css
@@ -53,7 +55,7 @@ These faults are in PeachBrackets 0.10.2. [The comparison with a browser](browse
   </radialGradient>
   ```
 
-The package cannot correct these two. The engine writes the repeats out before the package gets the gradient, and it gives the same list for gradients that a browser draws differently.
+The package cannot correct these four. The engine writes the repeats out before the package gets the gradient, and it gives the same list for gradients that a browser draws differently.
 
 ## Faults and gaps of the package
 

@@ -60,6 +60,50 @@ public class RepeatingGradientTests
         page.At(90, 85).ShouldBeNear((153, 0, 102), "straight down is 80 degrees into the repeat that starts at 100");
     }
 
+    /// <summary>Two stops of one colour are not a repeat, and only a gradient that repeats says where one ends.</summary>
+    [Test]
+    [Arguments("red, blue 90deg, red 180deg")]
+    [Arguments("red 90deg, blue 135deg, red 180deg")]
+    [Arguments("red 0deg 40deg, blue 40deg 80deg, red 80deg 120deg")]
+    [Arguments("red 40%, blue 0 70%, red 0")]
+    public async Task A_conic_gradient_that_ends_in_the_colour_it_starts_with_does_not_repeat(string stops)
+    {
+        var page = await PageAsync(Readers.Pdfium, Box($"background: conic-gradient({stops})"));
+
+        page.At(60, 45).ShouldBeNear((255, 0, 0), "the last colour goes on from the last stop to the top");
+        page.At(86, 45).ShouldBeNear((255, 0, 0), "the last colour goes on from the last stop to the top");
+    }
+
+    [Test]
+    public async Task A_conic_gradient_that_starts_elsewhere_ends_there_and_not_at_the_top()
+    {
+        var hard = await PageAsync(Readers.Pdfium, Box("background: repeating-conic-gradient(from 45deg, #f00 0 20deg, #00f 20deg 50deg)"));
+        var smooth = await PageAsync(Readers.Pdfium, Box("background: repeating-conic-gradient(from 90deg, #f00 0, #00f 200deg)"));
+
+        hard.At(110, 45).ShouldBeNear((255, 0, 0), "46 degrees past the top is 1 from the start");
+        hard.At(104, 47).ShouldBeNear((255, 0, 0), "39 degrees past the top is 354 from the start, and 4 into a repeat");
+        smooth.At(110, 45).ShouldBeNear((109, 0, 146), "45 degrees past the top is 315 from the start, and 115 into a repeat");
+    }
+
+    /// <summary>The gradient is as long as the element, and a page shows a part of it. The engine puts the end of each repeat 1.2 points early here, which is before the line starts.</summary>
+    [Test]
+    [Arguments(0)]
+    [Arguments(40)]
+    public async Task Stripes_down_a_long_document_are_drawn_on_each_page(int number)
+    {
+        var pdf = await Renderers.RenderAsync("""<style>@page { size: 300pt 200pt; margin: 0 } body { margin: 0 }</style><div style="height: 12000pt; background: repeating-linear-gradient(#fff 0 14.9pt, #00f 14.9pt 16pt)"></div>""");
+
+        foreach (var reader in new[] { Readers.Pdfium, Readers.Ghostscript })
+        {
+            var page = Readers.Render(reader, pdf, dpi: 288)[number];
+            for (var down = 16; down <= 192; down += 16)
+            {
+                page.At(600, down * 4 - 32).ShouldBeNear((255, 255, 255), $"{reader} shows the middle between two lines at {down}");
+                Enumerable.Range(-6, 8).Min(near => page.At(600, down * 4 + near).R).Should().BeLessThan(128, $"{reader} shows the line that ends at {down}");
+            }
+        }
+    }
+
     /// <summary>A reader has no pixel small enough for these, so each of the page's is the average.</summary>
     [Test]
     [Arguments("repeating-radial-gradient(circle 20pt at left, #f00 0, #00f .0001pt)")]
@@ -87,8 +131,9 @@ public class RepeatingGradientTests
         page.At(90, 65).ShouldBeNear((191, 0, 64), "three quarters of each repeat is red");
     }
 
-    /// <summary>A clear colour makes the engine write 16 stops for each pair, and the PDF has a second list for it.</summary>
+    /// <summary>A clear colour makes the engine write 16 stops for each pair, and the PDF has a second list for it. The engine takes gigabytes for shorter ones than these.</summary>
     [Test]
+    [NotInParallel(nameof(No_length_of_a_repeat_makes_a_large_file))]
     [Arguments("repeating-radial-gradient(circle 20pt at left, #f00 0, rgba(0, 0, 255, 0) {0}pt)")]
     [Arguments("repeating-radial-gradient(circle 20pt at left, #f00 {0}pt, #0f0 {0}pt, rgba(0, 0, 255, 0) calc(2 * {0}pt))")]
     [Arguments("repeating-radial-gradient(circle 20pt at left, #f00 0, #0f0 {0}pt, rgba(0, 0, 255, 0) calc(1.01 * {0}pt))")]
@@ -96,7 +141,7 @@ public class RepeatingGradientTests
     [Arguments("repeating-linear-gradient(90deg, #f00 0, rgba(0, 0, 255, 0) {0}pt)")]
     public async Task No_length_of_a_repeat_makes_a_large_file(string gradient)
     {
-        foreach (var length in new[] { "10", "1", ".3", ".2", ".14", ".13", ".1", ".05", ".01", ".005", ".003", ".002", ".001", ".0001" })
+        foreach (var length in new[] { "10", "1", ".3", ".2", ".14", ".13", ".1", ".05", ".01", ".005", ".003", ".002", ".001" })
             (await Renderers.RenderAsync(Box("background: " + string.Format(gradient, length)))).Length.Should().BeLessThan(100_000, $"the length is {length}pt");
     }
 

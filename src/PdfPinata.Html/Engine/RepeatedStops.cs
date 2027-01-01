@@ -38,28 +38,48 @@ internal static class RepeatedStops
 
     private static IReadOnlyList<GradientStop>? One(GradientStop[] stops, bool endsAreStops)
     {
-        if (!HasAnEarlyEnd(stops))
-            return From(stops, 0, null);
+        // A conic gradient of CSS that repeats always has one, and nothing else says that a conic gradient repeats.
+        var start = AfterAnEarlyEnd(stops);
+        if (start < 0)
+            return endsAreStops ? From(stops, 0, null) : null;
 
         // Stops at an end of the line can have been moved there, so they are not compared.
         var cut = endsAreStops
             ? (Start: stops[0].Position, End: 1)
             : (Start: stops[0].Position == stops[1].Position ? stops[0].Position : Math.BitDecrement(stops[0].Position), End: Math.BitIncrement(stops[^1].Position));
         var inside = Array.FindIndex(stops, stop => stop.Position > cut.Start);
-        return (inside >= 0 ? From(stops, inside, cut) : null) ?? (inside == 2 ? From(stops, 1, cut) : null);
+        return (stops[start].Position > cut.Start ? From(stops, start, cut) : null)
+            ?? (inside >= 0 ? From(stops, inside, cut) : null) ?? (inside == 2 ? From(stops, 1, cut) : null);
     }
 
-    private static bool HasAnEarlyEnd(GradientStop[] stops)
+    /// <summary>
+    /// Where the turn of a repeating conic gradient starts, which the stops do not always say. The turn
+    /// has no stop between its start and the first of them. CSS starts it at the top, unless the
+    /// gradient says otherwise.
+    /// </summary>
+    public static double StartOfTurn(IReadOnlyList<GradientStop> all, IReadOnlyList<GradientStop> repeat)
+    {
+        var (stops, count, length) = (all.ToArray(), repeat.Count - 1, repeat[^1].Position - repeat[0].Position);
+        var first = stops[0].Position;
+        if (StartsWithTheLine(stops, count))
+            return first;
+        var earliest = Math.Max(stops[count - 1].Position - length, stops[^1].Position - Math.Tau);
+        var latest = Math.Min(first, stops[^count].Position + length - Math.Tau);
+        return earliest <= 0 && latest >= 0 ? 0 : latest;
+    }
+
+    /// <summary>The first stop that has one the length of an early end before it, or -1.</summary>
+    private static int AfterAnEarlyEnd(GradientStop[] stops)
     {
         var before = 0;
-        foreach (var stop in stops)
+        for (var i = 0; i < stops.Length; i++)
         {
-            while (stop.Position - stops[before].Position > EarlyEnd + Rounding)
+            while (stops[i].Position - stops[before].Position > EarlyEnd + Rounding)
                 before++;
-            if (stop.Position - stops[before].Position >= EarlyEnd - Rounding)
-                return true;
+            if (stops[i].Position - stops[before].Position >= EarlyEnd - Rounding)
+                return i;
         }
-        return false;
+        return -1;
     }
 
     private static IReadOnlyList<GradientStop>? From(GradientStop[] stops, int start, (double Start, double End)? cut)
@@ -72,8 +92,15 @@ internal static class RepeatedStops
 
             var (repeat, length) = (stops[start..(next + 1)], stops[next].Position - stops[start].Position);
             for (var i = 1; i < repeat.Length; i++)
-                if (Same(repeat[i].Position - repeat[i - 1].Position, EarlyEnd))
-                    repeat[i - 1] = repeat[i - 1] with { Position = repeat[i].Position };
+            {
+                // Down a long element, other stops can lie between an early end and where it belongs.
+                var early = Array.FindIndex(repeat, 0, i, stop => Same(repeat[i].Position - stop.Position, EarlyEnd));
+                if (early < 0)
+                    continue;
+                var end = repeat[early] with { Position = repeat[i].Position };
+                Array.Copy(repeat, early + 1, repeat, early, i - 1 - early);
+                repeat[i - 1] = end;
+            }
             // The first stop comes again at the end, so the two move together.
             repeat[^1] = repeat[^1] with { Position = repeat[0].Position + length };
             return repeat;

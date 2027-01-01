@@ -1,0 +1,47 @@
+name: Web Platform Tests
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build src/PdfPinata.Html.Wpt --configuration Release
+      - uses: actions/cache@v6
+        with:
+          path: artifacts/wpt
+          key: wpt-${{ hashFiles('src/PdfPinata.Html.Wpt/tests.json') }}
+      - name: Fetch the tests
+        run: dotnet run --project src/PdfPinata.Html.Wpt --configuration Release --no-build -- fetch
+      # A pull request runs every tenth test. The schedule, and a run asked for by hand, run them all.
+      - name: Run the tests
+        run: >
+          dotnet run --project src/PdfPinata.Html.Wpt --configuration Release --no-build --
+          run --every ${{ github.event_name == 'pull_request' && 10 || 1 }} --results wpt-results.tsv
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: wpt-results
+          path: wpt-results.tsv
+          if-no-files-found: ignore

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\Shared\SampleDocument.props" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>PdfPinata.Html.SmokeTests</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\PdfPinata.Html.Tests\Support\PageImage.cs;..\..\PdfPinata.Html.Tests\Support\PdfFonts.cs;..\..\PdfPinata.Html.Tests\Support\Pdfium.cs;..\..\PdfPinata.Html.Tests\Support\SavedPdf.cs"
+             Link="Support\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />
+    <PackageReference Include="bblanchon.PDFium.Linux" Version="162.0.8244" />
+    <PackageReference Include="bblanchon.PDFium.macOS" Version="162.0.8244" />
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="162.0.8244" />
+  </ItemGroup>
+
+</Project>

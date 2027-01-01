@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <Import Project="..\Shared\SampleDocument.props" />
+
+  <PropertyGroup>
+    <RootNamespace>PdfPinata.Html.SmokeTests</RootNamespace>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+  </PropertyGroup>
+
+  <!--
+    The Blazor SDK hides every trim warning. Show them and fail on them, as Console.csproj does.
+    FrameworkWarnings.xml suppresses the ones that are Blazor's own.
+  -->
+  <PropertyGroup>
+    <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+    <_ExtraTrimmerArgs>$(_ExtraTrimmerArgs) --link-attributes "$(MSBuildThisFileDirectory)FrameworkWarnings.xml"</_ExtraTrimmerArgs>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(WithLibrary)' == 'false'">
+    <DefineConstants>$(DefineConstants);WITHOUT_LIBRARY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithLibrary)' == 'false'">
+    <ProjectReference Remove="@(ProjectReference)" />
+    <Compile Remove="..\Shared\SampleDocument.cs" />
+  </ItemGroup>
+
+</Project>

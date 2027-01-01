@@ -76,8 +76,12 @@ internal sealed class RenderRun
         return answer.Task;
     }
 
-    /// <summary>What the caller's loader gives. On a thread of its own the call waits for it, and so stays on that thread.</summary>
-    public ValueTask<T> ResultOfAsync<T>(Task<T> task) => HasThreads ? new ValueTask<T>(task.GetAwaiter().GetResult()) : new ValueTask<T>(task);
+    /// <summary>
+    /// What the caller's loader gives. On a thread of its own the call waits for it, and so stays on
+    /// that thread, but no longer than the call lasts: a loader need not answer, nor heed its token.
+    /// </summary>
+    public ValueTask<T> ResultOfAsync<T>(Task<T> task) =>
+        HasThreads ? new ValueTask<T>(task.WaitAsync(Token).GetAwaiter().GetResult()) : new ValueTask<T>(task.WaitAsync(Token));
 
     public void ThrowIfStopped()
     {

@@ -128,8 +128,8 @@ public sealed class HtmlDocumentRenderer
     private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, RenderRun run)
     {
         var nesting = new NestingGuard();
-        nesting.CheckHtml(html);
         var resources = new DocumentResources(_resourceRules, nesting, run);
+        nesting.CheckHtml(html, resources.BaseAddress);
         try
         {
             return await AddPagesAsync(html, document, run, resources).ConfigureAwait(false);

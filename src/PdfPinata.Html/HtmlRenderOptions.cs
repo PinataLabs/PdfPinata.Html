@@ -79,6 +79,11 @@ public sealed class HtmlRenderOptions
     /// How long a call may take. 30 seconds by default.
     /// <see cref="Timeout.InfiniteTimeSpan"/> is no limit.
     /// </summary>
+    /// <remarks>
+    /// On a fast desktop machine a plain table of 100 pages takes about 10 seconds, and one of 300
+    /// pages about 40. The limit ends the call and not the work: the layout engine cannot be
+    /// interrupted, so its thread can work on after the call has ended, with some HTML for minutes.
+    /// </remarks>
     public TimeSpan TimeLimit { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>How many pages the HTML may make. 1000 by default.</summary>

@@ -21,7 +21,7 @@ internal static class Renderers
         var options = new HtmlRenderOptions
         {
             PageSize = new XSize(A4Width, A4Height), Margins = new HtmlPageMargins(Margin),
-            // Every test runs at once, so on a small machine a call can wait long for its turn.
+            // Many tests run at once, so on a small machine a call can wait long for its turn.
             TimeLimit = TimeSpan.FromMinutes(10),
             ResourceLoader = loader is null ? null : (address, _) => ValueTask.FromResult(loader(address)),
         };

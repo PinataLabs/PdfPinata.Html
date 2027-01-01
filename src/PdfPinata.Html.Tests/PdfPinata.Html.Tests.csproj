@@ -10,6 +10,12 @@
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!--
+      Tests wait on threads of the pool: for the one lock around PDFium, and for Ghostscript. A call
+      ends on a thread of the pool, so with the few threads the pool starts with, each call waits
+      for the pool to add one, and the run takes several times as long.
+    -->
+    <ThreadPoolMinThreads>256</ThreadPoolMinThreads>
   </PropertyGroup>
 
   <ItemGroup>

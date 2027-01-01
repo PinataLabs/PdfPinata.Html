@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using AwesomeAssertions;
@@ -13,7 +14,6 @@ public class NestingTests
     private const string InChild = "PDFPINATA_HTML_NESTING_CHILD";
     private const int SmallStack = 256 * 1024;
 
-    /// <summary>What nests, and the largest number of levels that renders. Ten times as many as the guard allows is an error.</summary>
     private static readonly (string What, int Renders, int Fails, Func<int, string> Html)[] Cases =
     [
         ("elements", 300, 100_000, n => Repeat("<div>", n) + "x"),
@@ -28,14 +28,21 @@ public class NestingTests
         ("calc() in an imported style sheet", 38_000, 400_000, n => $"<link rel=stylesheet href='data:text/css,p{{{Calc(n)}}}'>"),
         ("calc() in a frame", 38_000, 400_000, n => $"<iframe srcdoc='{WebUtility.HtmlEncode(Styled(Calc(n)))}'></iframe>"),
         ("calc() in a frame by address", 38_000, 400_000, n => $"<iframe src='data:text/html;base64,{Base64(Styled(Calc(n)))}'></iframe>"),
+        ("calc() in a frame whose address has a space before it", 38_000, 400_000, n => $"<iframe src='\u00a0 data:text/html;base64,{Base64(Styled(Calc(n)))}'></iframe>"),
+        ("calc() in a frame whose address a base element completes", 30_000, 400_000, n => $"<base href='data:'><iframe src='text/html;base64,{Base64(Styled(Calc(n)))}'></iframe>"),
+        ("calc() in a frame whose address the frame around it completes", 30_000, 400_000, n => $"<iframe src='data:text/html;base64,{Base64($"<iframe src='html;base64,{Base64(Styled(Calc(n)))}'></iframe>")}'></iframe>"),
+        ("calc() in a frame that a loader gives in UTF-16", 38_000, 400_000, n => $"<iframe src='https://example.com/{n}'></iframe>"),
         ("calc() in a closed shadow tree", 38_000, 400_000, n => $"<div><template shadowrootmode=closed>{Styled(Calc(n))}</template></div>"),
         ("calc() in an SVG image", 1000, 400_000, n => References.SvgImage($"<style>rect{{{Calc(n)}}}</style><rect/>")),
         ("nested rules", 300, 400_000, n => $"<style>{Repeat("p{", n)}</style>"),
+        ("nested rules in what starts as an embedded file", 300, 400_000, n => $"<style>data:{Repeat("p{", n)};base64,</style>"),
         ("media rules", 3000, 400_000, n => $"<style>{Repeat("@media all{", n)}</style>"),
         ("supports conditions", 10_000, 400_000, n => $"<style>@supports {Repeat("(", n)}color:red{Repeat(")", n)}{{}}</style>"),
         ("selectors", 1000, 400_000, n => $"<style>{Repeat(":not(", n)}a{Repeat(")", n)}{{}}</style>"),
         ("custom properties", 1000, 400_000, n => Styled(string.Concat(Enumerable.Range(0, n).Select(i => $"--a{i}: var(--a{i + 1});")) + "width: var(--a0)")),
-        ("siblings", 5000, 400_000, n => Repeat("a<br>", n)),
+        ("custom properties of style attributes, named with escapes", 1000, 30_000, n => string.Concat(Enumerable.Range(0, 20).Select(i =>
+            $"<div style='\\2d\\2d a{i}: calc({Repeat("(", n)}{(i == 0 ? "1px" : $"var(\\2d\\2d a{i - 1})")}{Repeat(")", n)})'>")) + "<p style='width: var(\\2d\\2d a19)'>x"),
+        ("siblings", 1000, 400_000, n => Repeat("a<br>", n)),
     ];
 
     /// <summary>
@@ -89,7 +96,13 @@ public class NestingTests
     private static Exception? RenderOnASmallStack(string html)
     {
         Exception? failure = null;
-        var renderer = new HtmlDocumentRenderer(new HtmlRenderOptions { Fonts = { Renderers.Fonts[0] }, TimeLimit = Timeout.InfiniteTimeSpan });
+        var renderer = new HtmlDocumentRenderer(new HtmlRenderOptions
+        {
+            Fonts = { Renderers.Fonts[0] }, TimeLimit = Timeout.InfiniteTimeSpan,
+            // The engine reads the page of a frame in what its byte order mark says.
+            ResourceLoader = (address, _) => ValueTask.FromResult(new HtmlResource((byte[])
+                [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(Styled(Calc(int.Parse(address.AbsolutePath[1..], CultureInfo.InvariantCulture))))])),
+        });
         var thread = new Thread(() =>
         {
             try

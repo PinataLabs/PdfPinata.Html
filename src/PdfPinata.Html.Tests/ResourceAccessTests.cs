@@ -58,7 +58,7 @@ public class ResourceAccessTests
                 without.BoundsOf(Red).Should().BeNull("{0} may not read a file", kind);
                 PdfFonts.In(Renderers.Save(document)).Should().NotContain(name => name.Contains("Pinata"), "{0} may not read a file", kind);
                 result.RefusedResources.Should().HaveCount(isLoaded ? 1 : 0, "of {0}", kind);
-                // Of the kinds that are loaded, these two change no colour of this page.
+                // Of the kinds that are loaded, these change no colour of this page.
                 if (isLoaded && kind is not ("shape-outside" or "mask" or "SVG feImage" or "@font-face"))
                     (await PageAsync(html, reading)).BoundsOf(Red).Should().NotBeNull("the file of {0} would show if it were read", kind);
             }
@@ -94,14 +94,14 @@ public class ResourceAccessTests
         var renderer = new HtmlDocumentRenderer(Renderers.Options(address => address.AbsolutePath switch
         {
             "/there.png" => new HtmlResource(RedPng),
-            "/broken.png" or "/broken.svg" => new HtmlResource("<html>Not found"u8.ToArray()),
+            "/broken.png" or "/broken-too.png" or "/broken.svg" => new HtmlResource("<html>Not found"u8.ToArray()),
             "/secret.png" or "/secret.css" => HtmlResource.Refused,
             _ => HtmlResource.Missing,
         }));
         const string html = """
             <base href="https://example.com/">
             <link rel="stylesheet" href="secret.css"><link rel="stylesheet" href="gone.css">
-            <p>before</p><img src="secret.png"><img src="secret.png"><img src="gone.png"><img src="broken.png"><img src="broken.svg">
+            <p>before</p><img src="secret.png"><img src="secret.png"><img src="gone.png"><img src="broken.png"><img src="broken-too.png"><img src="broken.svg">
             <svg width="50" height="50"><image href="gone-too.png" width="50" height="50" /></svg>
             <img src="data:image/png;base64,AAAA"><img src="there.png" width="50" height="50"><p>after</p>
             """;
@@ -111,7 +111,7 @@ public class ResourceAccessTests
 
         result.RefusedResources.Should().BeEquivalentTo("https://example.com/secret.css", "https://example.com/secret.png");
         result.MissingResources.Should().BeEquivalentTo("https://example.com/gone.css", "https://example.com/gone.png", "https://example.com/broken.png",
-            "https://example.com/broken.svg", "https://example.com/gone-too.png", "data:image/png;base64,AAAA");
+            "https://example.com/broken-too.png", "https://example.com/broken.svg", "https://example.com/gone-too.png", "data:image/png;base64,AAAA");
         var pdf = Renderers.Save(document);
         Renderers.Words(pdf).Should().ContainSingle().Which.Should().Equal("before", "after");
         Pdfium.Render(pdf, dpi: 72)[0].BoundsOf(Red).Should().NotBeNull();

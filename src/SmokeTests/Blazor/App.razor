@@ -11,6 +11,7 @@
         byte[] pdf = [];
 #else
         var pdf = await SampleDocument.RenderAsync();
+        await SampleDocument.PassTimeLimitAsync();
 #endif
         using var reference = new DotNetStreamReference(new MemoryStream(pdf));
         await JS.InvokeVoidAsync("download", reference);

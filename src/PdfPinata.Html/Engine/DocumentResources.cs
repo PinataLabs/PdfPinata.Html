@@ -23,7 +23,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     public const int PixelsForAPlacing = 256;
 
     private readonly Dictionary<string, Task<HtmlResource>> _answers = [];
-    private readonly Dictionary<string, string> _addressByHash = [];
+    private readonly Dictionary<string, List<string>> _addressesByHash = [];
     private readonly Dictionary<string, PdfImage?> _imageByHash = [];
     private readonly List<string> _refused = [];
     private readonly List<string> _missing = [];
@@ -84,8 +84,11 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
                 _failure = ExceptionDispatchInfo.Capture(e);
                 throw;
             }
-            if (image is null)
-                Note(_missing, _addressByHash.GetValueOrDefault(hash, "an image in an SVG drawing"));
+        }
+        if (image is null)
+        {
+            foreach (var address in _addressesByHash.GetValueOrDefault(hash, ["an image in an SVG drawing"]))
+                Note(_missing, address);
         }
         return image ?? throw new InvalidOperationException("The data is not an image that can be decoded.");
     }
@@ -93,7 +96,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     private RNetworkResponse? FromData(Uri address)
     {
         if (DataUri.TryDecode(address.AbsoluteUri, out var type, out var content)
-            && Response(address.AbsoluteUri, content, type) is { } response)
+            && Response(address, content, type) is { } response)
             return response;
         Note(_missing, address.AbsoluteUri);
         return null;
@@ -111,31 +114,43 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         }
         var answer = await run.ResultOfAsync(asked).ConfigureAwait(false);
 
-        if (answer.Content is { } content && Response(name, content, answer.ContentType ?? Path.GetExtension(address.AbsolutePath)) is { } response)
+        if (answer.Content is { } content && Response(address, content, answer.ContentType ?? Path.GetExtension(address.AbsolutePath)) is { } response)
             return response;
         Note(ReferenceEquals(answer, HtmlResource.Refused) ? _refused : _missing, hasNoBase ? address.PathAndQuery.TrimStart('/') : name);
         return null;
     }
 
     /// <returns>Null where it is an SVG image that cannot be read.</returns>
-    private RNetworkResponse? Response(string address, byte[] content, string? type)
+    private RNetworkResponse? Response(Uri address, byte[] content, string? type)
     {
+        var name = address.AbsoluteUri;
         var isStyleSheet = Is("css");
         // The engine also takes whatever has an address that ends in .svg as an SVG image.
-        var isSvg = Is("svg") || address.Split('?', '#')[0].EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
+        var isSvg = Is("svg") || name.Split('?', '#')[0].EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
         if (isStyleSheet)
-            nesting.CheckStyleSheet(Encoding.UTF8.GetString(content));
+            nesting.CheckStyleSheet(Text());
         if (isSvg && !nesting.CheckSvg(content))
             return null;
-        if (nesting.HasFrames)
-            nesting.CheckHtml(Encoding.UTF8.GetString(content));
+        if (nesting.LoadsFrames)
+            nesting.CheckHtml(Text(), address);
 
-        _addressByHash[HashOf(content)] = address;
+        var hash = HashOf(content);
+        if (!_addressesByHash.TryGetValue(hash, out var addresses))
+            _addressesByHash[hash] = addresses = [];
+        if (!addresses.Contains(name))
+            addresses.Add(name);
         return new RNetworkResponse(new MemoryStream(content, 0, content.Length, writable: false, publiclyVisible: true),
             // It asks only about these two types, and fails on a type it cannot parse, so it is given no other.
             new Dictionary<string, string[]> { ["Content-Type"] = [isStyleSheet ? "text/css" : isSvg ? "image/svg+xml" : "application/octet-stream"] });
 
         bool Is(string part) => type?.Contains(part, StringComparison.OrdinalIgnoreCase) == true;
+
+        // As the engine reads a style sheet and the page of a frame: in UTF-8, or in what a byte order mark says.
+        string Text()
+        {
+            using var reader = new StreamReader(new MemoryStream(content));
+            return reader.ReadToEnd();
+        }
     }
 
     private PdfImage? Decode(byte[] file)

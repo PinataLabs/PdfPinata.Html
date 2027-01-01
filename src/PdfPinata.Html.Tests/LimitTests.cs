@@ -120,6 +120,42 @@ public class LimitTests
     }
 
     [Test]
+    public async Task A_cancelled_call_stops_waiting_for_a_loader_that_never_answers()
+    {
+        var answer = await AnswerOfALoaderThatNeverAnswersAsync();
+
+        for (var started = Stopwatch.GetTimestamp(); answer.IsAlive && Stopwatch.GetElapsedTime(started) < Soon; await Task.Delay(50))
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        answer.IsAlive.Should().BeFalse("the thread of the call has stopped waiting for it");
+    }
+
+    private static async Task<WeakReference> AnswerOfALoaderThatNeverAnswersAsync()
+    {
+        using var cancellation = new CancellationTokenSource();
+        WeakReference? answer = null;
+        var options = new HtmlRenderOptions
+        {
+            Fonts = { Renderers.Fonts[0] },
+            ResourceLoader = (_, _) =>
+            {
+                var never = new TaskCompletionSource<HtmlResource>().Task;
+                answer = new WeakReference(never);
+                cancellation.Cancel();
+                return new ValueTask<HtmlResource>(never);
+            },
+        };
+
+        var call = () => new HtmlDocumentRenderer(options).RenderAsync("<img src='https://example.com/a.png'>", new PdfDocument(), cancellation.Token);
+
+        await call.Should().ThrowAsync<OperationCanceledException>().WaitAsync(Soon);
+        return answer!;
+    }
+
+    [Test]
     public async Task A_call_that_makes_more_pages_than_the_limit_fails()
     {
         var document = new PdfDocument();
@@ -187,6 +223,19 @@ public class LimitTests
 
         pictures.Should().NotBeEmpty();
         pictures.Should().OnlyContain(picture => (long)picture.Width * picture.Height * levels <= limit);
+    }
+
+    /// <summary>A font file read as HTML has hundreds of levels, and the engine reads only the page of a frame as HTML.</summary>
+    [Test]
+    public async Task A_frame_that_carries_its_page_does_not_make_the_effects_coarser()
+    {
+        var font = Convert.ToBase64String(TestFonts.Read("LiberationSans-Regular.ttf"));
+        string Html(string frame) => $"<style>@font-face {{ font-family: Carried; src: url(data:font/ttf;base64,{font}) }}</style>"
+            + $"<div style='height: 600px; filter: blur(1px); font-family: Carried'>x</div>{frame}";
+
+        var pictures = SavedPdf.Images(await Renderers.RenderAsync(Html("<iframe srcdoc='<p>x</p>'></iframe>")));
+
+        pictures.Should().Equal(SavedPdf.Images(await Renderers.RenderAsync(Html(""))));
     }
 
     [Test]

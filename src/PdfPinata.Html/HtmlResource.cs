@@ -27,9 +27,9 @@ public sealed class HtmlResource
     /// <summary>Makes the answer that the resource is there.</summary>
     /// <param name="content">The bytes of the whole file. They are copied.</param>
     /// <param name="contentType">
-    /// The media type, as a web server gives it. The HTML can use a style sheet only as
-    /// <c>text/css</c>, and an SVG image only as <c>image/svg+xml</c>. Where this is
-    /// <see langword="null"/>, an address that ends in <c>.css</c> or <c>.svg</c> is taken as one of those.
+    /// The media type, as a web server gives it. The content is a style sheet where this is
+    /// <c>text/css</c>, or where this is <see langword="null"/> and the address ends in <c>.css</c>.
+    /// It is an SVG image where this is <c>image/svg+xml</c>, or where the address ends in <c>.svg</c>.
     /// </param>
     public HtmlResource(ReadOnlyMemory<byte> content, string? contentType = null)
     {

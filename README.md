@@ -33,7 +33,7 @@ document.Save("hello.pdf");
 
 - Make one renderer and keep it. The renderer reads its fonts once, and several threads can call `RenderAsync` at the same time, each with its own document.
 - An `@page` rule in the HTML sets the page size and the margins. Where the HTML has no such rule, `HtmlRenderOptions.PageSize` and `HtmlRenderOptions.Margins` apply. The defaults are A4 and 20 points.
-- The HTML can load images and fonts from `data:` URIs only. The renderer reads no file and makes no network request.
+- The renderer reads no file and makes no network request, unless you let it. See [Images, style sheets and fonts that the HTML refers to](#images-style-sheets-and-fonts-that-the-html-refers-to).
 - Linear and radial gradients, opacity, blend modes, masks, and the `brightness`, `contrast` and `invert` filters are written as shapes and text, so they stay sharp at any size.
 - A blur, a soft shadow, the other filters, and a conic gradient are drawn as pictures. `HtmlRenderOptions.EffectResolution` sets their resolution, and the default is 150 pixels per inch. The text under a filter can still be selected and searched.
 - A background cut to the shape of its text (`background-clip: text`) is drawn as shapes, and its text can be selected and searched. Where the font has no outlines, the whole background is painted.
@@ -47,12 +47,49 @@ document.Save("hello.pdf");
 A document looks the same on every machine, because the renderer uses only the fonts you give it and the fonts the HTML carries.
 
 - Add each font file to `HtmlRenderOptions.Fonts` as bytes. The HTML names it by the family the file gives itself, and the renderer matches weight and style as CSS does. Add a file for each weight and style that the HTML uses.
-- The HTML can carry fonts in `@font-face` rules as `data:` URIs.
+- The HTML can carry fonts in `@font-face` rules as `data:` URIs, or refer to font files that your resource loader gives.
 - Text that names no font, or only families that are not there, takes `HtmlRenderOptions.FallbackFamily`. Without one, it takes the family of the first font you added. This includes `serif`, `sans-serif`, `monospace`, and page headers and footers.
 - `result.MissingFontFamilies` lists the families that the HTML names for its text and that were not there. It may not list a family that only an SVG drawing names. For page headers and footers, it reads only the `<style>` elements, and it can list a family of an `@page` rule that no page uses.
 - A character that no font has is drawn as the missing-glyph box of the font. Formulas in MathML need a math font.
 - To use the fonts of the machine too, set `HtmlRenderOptions.UseSystemFonts`. The default family is then the one of the platform, and `local()` in `@font-face` finds installed fonts. Not every installed font can be embedded, and the call fails if it cannot embed one.
 - With no font at all, the call fails and the message says what to do. This is so even if the HTML has no text.
+
+## Images, style sheets and fonts that the HTML refers to
+
+The HTML can always use what it carries in `data:` URIs. For everything else, set `HtmlRenderOptions.ResourceLoader`. The renderer asks it for each address, and it gives the content or refuses. Without a loader, the renderer refuses everything.
+
+```csharp
+var options = new HtmlRenderOptions
+{
+	BaseAddress = new Uri("https://example.com/invoices/"),
+	ResourceLoader = async (address, cancellationToken) =>
+		address.AbsoluteUri == "https://example.com/invoices/logo.png"
+			? new HtmlResource(await File.ReadAllBytesAsync("logo.png", cancellationToken))
+			: HtmlResource.Refused,
+};
+```
+
+- The address is absolute. A relative reference starts from the `<base>` of the HTML, or from `BaseAddress`. Where there is neither, the loader is not asked, and the reference counts as missing.
+- The HTML chooses the addresses. If you did not write the HTML, compare each address with a list of what you allow. Do not fetch whatever is asked for: an address can name a file, or a server that only your network can reach. Check the address again after each redirect.
+- Give the content type where the address does not end in `.css` or `.svg` and the content is a style sheet or an SVG image.
+- A refused or missing resource does not stop the document. `result.RefusedResources` and `result.MissingResources` list them. An image that cannot be decoded is listed as missing.
+- An exception from the loader ends the call, and the caller gets that exception.
+
+## Limits
+
+A call that passes a limit throws `HtmlRenderLimitException`. Its `Limit` property names the option.
+
+| Option | Default | What it limits |
+| --- | --- | --- |
+| `TimeLimit` | 30 seconds | The time of one call. `Timeout.InfiniteTimeSpan` is no limit. |
+| `PageLimit` | 1000 | The pages that the HTML makes. |
+| `ImagePixelLimit` | 50 million | The pixels of one image. The renderer reads the size before it decodes the image. |
+| `TotalImagePixelLimit` | 100 million | The pixels of all images, and of the pictures that effects are drawn as, in one call. |
+
+- HTML or CSS that is nested too deeply gives an `InvalidOperationException`. It does not overflow the stack, whatever the stack size of your thread.
+- A call that passes `TimeLimit`, or that you cancel, ends at once while it prepares the pages. The layout engine cannot be interrupted, so its thread can work on for a time in the background, without your document. While the pages go into your document, the call ends when the engine next asks for text, a shape or an image.
+- To make this safe, each call works on its own thread and draws the pages twice, the first time on a document of its own. To draw them once, set `TimeLimit` to `Timeout.InfiniteTimeSpan` and give no cancellation token.
+- **The limits do not bound all the memory of a call.** A few lines of CSS can still use it up. If you render HTML from people you do not trust, do it in a separate process that has a memory limit.
 
 ## Trimmed, native and Blazor WebAssembly apps
 
@@ -60,7 +97,7 @@ The library works in an app published trimmed or as native code (`PublishTrimmed
 
 - A browser has no fonts to use, so give the renderer fonts as bytes. `UseSystemFonts` finds nothing there.
 - A browser cannot read WOFF2 fonts, because .NET has no Brotli decoder there. A WOFF2 font in `HtmlRenderOptions.Fonts` makes the call fail. A WOFF2 font in `@font-face` is skipped without a message, and the text is set in another font. Use TTF, OTF or WOFF.
-- .NET runs on one thread in a browser, so the page does not respond while a document is rendered.
+- .NET runs on one thread in a browser, so the page does not respond while a document is rendered. The call works on that thread and draws the pages once. It compares the time with `TimeLimit` each time the engine asks for something, so it can end seconds late. You cannot cancel it while it works, except while it waits for your loader. Deeply nested HTML can overflow the stack there.
 - In Blazor the library adds 5.1 MB to the download, compressed with Brotli: the published files of a small app go from 3.1 MB to 8.1 MB. The engine is 3.8 MB of that, and PdfPinata with its typography assemblies 0.5 MB. Fonts come on top.
 
 That size is from .NET 10 without the `wasm-tools` workload. To measure it again, in PowerShell:

@@ -51,11 +51,45 @@ public class ColourProfileTests
         page.BoundsOf(Blue).Should().NotBeNull();
     }
 
+    /// <summary>The renderer reads the pictures of a font of the HTML before it draws, and the engine draws the blurred text by itself.</summary>
+    [Test]
+    [Arguments("ProfilePng")]
+    [Arguments("ProfileJpeg")]
+    [Arguments("ProfileSvg")]
+    public async Task A_profile_in_a_glyph_of_a_font_is_not_read(string font)
+    {
+        var file = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "ColourFonts", $"Pinata{font}.ttf"));
+
+        var (allocated, _) = await RenderAsync($$"""
+            <style>@font-face { font-family: Theirs; src: url({{Data("font/ttf", file)}}) } p { font: 20pt Theirs }</style>
+            <p>&#x1F600;</p><p style="filter: blur(2pt)">&#x1F600;</p>
+            """);
+
+        allocated.Should().BeLessThan(Little);
+    }
+
     /// <summary>The profile makes every ink the same red. Without it the image, which is all cyan, is not red.</summary>
     [Test]
-    public async Task A_CMYK_photograph_is_drawn_by_its_profile()
+    [Arguments("as it is")]
+    [Arguments("in two parts of which the second comes first")]
+    [Arguments("after bytes that fill")]
+    [Arguments("after a small picture with a profile of its own")]
+    [Arguments("before another picture with a profile of its own")]
+    [Arguments("with words that are also names of its data")]
+    public async Task A_CMYK_photograph_is_drawn_by_its_profile(string where)
     {
-        var image = CyanInks(ProfileOfRed());
+        var profile = ProfileOfRed();
+        byte[] other = CyanInks(Part(1, 1, new byte[200]));
+        var image = where switch
+        {
+            "in two parts of which the second comes first" => CyanInks(Part(2, 2, profile[500..]), Part(1, 2, profile[..500])),
+            "after bytes that fill" => CyanInks([0xFF, 0xFF, 0xFF], Part(1, 1, profile)),
+            "after a small picture with a profile of its own" => CyanInks(Segment(0xE1, [.. "Exif\0\0"u8, .. other]), Part(1, 1, profile)),
+            "before another picture with a profile of its own" => [.. CyanInks(Part(1, 1, profile)), .. other],
+            // That of Windows for American magazines, RSWOP.icm, says that it has a "curve correction".
+            "with words that are also names of its data" => CyanInks(Part(1, 1, [.. profile, .. "curve correction"u8])),
+            _ => CyanInks(Part(1, 1, profile)),
+        };
 
         var (_, page) = await RenderAsync($"<img src='{Data("image/jpeg", image)}' width='50' height='50'>");
 
@@ -71,6 +105,8 @@ public class ColourProfileTests
     [Arguments("the points of a table")]
     [Arguments("the channels of a table")]
     [Arguments("a curve")]
+    [Arguments("the points of a table of version 4")]
+    [Arguments("a curve of a table of version 4")]
     public async Task A_CMYK_photograph_is_drawn_without_the_memory_that_its_profile_claims(string claim)
     {
         var profile = ProfileOfRed();
@@ -89,6 +125,16 @@ public class ColourProfileTests
             case "the channels of a table":
                 (profile[table + 8], profile[table + 10]) = (22, 1);
                 break;
+            case "the points of a table of version 4":
+                // Three curves of no points, and a table of 60 points along each of the four inks.
+                WriteTable(points: 68, inks: 0);
+                profile.AsSpan(table + 68, 4).Fill(60);
+                break;
+            case "a curve of a table of version 4":
+                WriteTable(points: 0, inks: 68);
+                "curv"u8.CopyTo(profile.AsSpan(table + 68));
+                BinaryPrimitives.WriteInt32BigEndian(profile.AsSpan(table + 76), Claimed);
+                break;
             default:
                 "GRAY"u8.CopyTo(profile.AsSpan(16));
                 "kTRC"u8.CopyTo(profile.AsSpan(firstTag));
@@ -96,12 +142,38 @@ public class ColourProfileTests
                 BinaryPrimitives.WriteInt32BigEndian(profile.AsSpan(table + 8), Claimed);
                 break;
         }
-        var image = CyanInks(profile);
+        var image = CyanInks(Part(1, 1, profile));
 
         var (allocated, page) = await RenderAsync($"<img src='{Data("image/jpeg", image)}' width='50' height='50'>");
 
         allocated.Should().BeLessThan(Little);
         page.At(25, 25).R.Should().BeLessThan(100, "cyan inks leave no red");
+
+        void WriteTable(int points, int inks)
+        {
+            profile.AsSpan(table, 100).Clear();
+            "mAB "u8.CopyTo(profile.AsSpan(table));
+            (profile[table + 8], profile[table + 9]) = (4, 3);
+            BinaryPrimitives.WriteInt32BigEndian(profile.AsSpan(table + 12), 32);
+            BinaryPrimitives.WriteInt32BigEndian(profile.AsSpan(table + 24), points);
+            BinaryPrimitives.WriteInt32BigEndian(profile.AsSpan(table + 28), inks);
+            for (var at = 32; at < 68; at += 12)
+                "curv"u8.CopyTo(profile.AsSpan(table + at));
+        }
+    }
+
+    /// <summary>The engine puts a profile together from the parts that it comes to. Without the second part, the third is the number of tags.</summary>
+    [Test]
+    [Arguments((byte)0xE1)]
+    [Arguments((byte)0xFE)]
+    public async Task A_part_of_a_profile_that_is_inside_something_else_does_not_count(byte marker)
+    {
+        var claim = ProfileThatClaims(Claimed);
+        var image = CyanInks(Part(1, 3, claim[..128]), Segment(marker, Part(2, 3, new byte[4])), Part(3, 3, claim[128..]));
+
+        var (allocated, _) = await RenderAsync($"<img src='{Data("image/jpeg", image)}' width='50' height='50'>");
+
+        allocated.Should().BeLessThan(Little);
     }
 
     private static async Task<(long Allocated, PageImage Page)> RenderAsync(string html)
@@ -131,13 +203,13 @@ public class ColourProfileTests
     }
 
     /// <summary>A JPEG of 8 by 8 pixels in four inks, of which only the first is there, and fully.</summary>
-    private static byte[] CyanInks(byte[] profile)
+    private static byte[] CyanInks(params byte[][] beforeTheRest)
     {
         byte[] oneTable = [0, .. Enumerable.Repeat((byte)8, 64)];
         return
         [
             0xFF, 0xD8,
-            .. Segment(0xE2, [.. "ICC_PROFILE\0"u8, 1, 1, .. profile]),
+            .. beforeTheRest.SelectMany(bytes => bytes),
             .. Segment(0xDB, oneTable),
             .. Segment(0xC0, [8, 0, 8, 0, 8, 4, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0]),
             // The code 0 stands for 7 bits of brightness and the code 10 for 8, and the other table has only the end.
@@ -148,10 +220,12 @@ public class ColourProfileTests
             0x7F, 0x4F, 0xE9, 0xFD, 0x3F, 0xBF,
             0xFF, 0xD9,
         ];
-
-        static byte[] Segment(byte marker, byte[] content) =>
-            [0xFF, marker, (byte)((content.Length + 2) >> 8), (byte)(content.Length + 2), .. content];
     }
+
+    private static byte[] Segment(byte marker, byte[] content) =>
+        [0xFF, marker, (byte)((content.Length + 2) >> 8), (byte)(content.Length + 2), .. content];
+
+    private static byte[] Part(byte number, byte all, byte[] data) => Segment(0xE2, [.. "ICC_PROFILE\0"u8, number, all, .. data]);
 
     private static byte[] ProfileThatClaims(int tags)
     {

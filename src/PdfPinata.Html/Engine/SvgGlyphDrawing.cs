@@ -32,6 +32,7 @@ internal sealed partial class SvgGlyphDrawing
     /// <returns>
     /// Null for a document that no glyph is drawn from. It cannot be read, its styles nest too deeply, or it
     /// has text or another SVG drawing in it. OpenType allows neither, and both could name the font they are in.
+    /// Nor does it allow a colour profile, and the engine takes as much memory as one says it needs.
     /// Nor is one with a marker drawn: a marker is drawn again at every point of a path, and an emoji has none.
     /// </returns>
     public static SvgGlyphDrawing? Read(string document)
@@ -52,7 +53,7 @@ internal sealed partial class SvgGlyphDrawing
 
     private static bool IsRefused(XElement element) => element.Name.LocalName switch
     {
-        "text" or "marker" => true,
+        "text" or "marker" or "color-profile" => true,
         var name => SvgImage.Loads(name) && element.Attributes()
             .Any(attribute => attribute.Value.Split(',', 2)[0].Contains("svg", StringComparison.OrdinalIgnoreCase)),
     };

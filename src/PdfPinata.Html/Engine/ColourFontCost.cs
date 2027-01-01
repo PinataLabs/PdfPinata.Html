@@ -50,7 +50,7 @@ internal sealed class ColourFontCost
             if (count.IsOver || total > MostForAFont)
                 throw new ArgumentException($"The font '{typeface.FullName}' has colour glyphs that are too much to draw.");
             if (typeface.HasBitmapGlyphs && !HasSmallPictures(typeface, (ushort)glyph))
-                throw new ArgumentException($"The font '{typeface.FullName}' has a picture that is too large, or that moves.");
+                throw new ArgumentException($"The font '{typeface.FullName}' has a picture that is too large, that moves, or that has a damaged colour profile.");
         }
     }
 
@@ -89,7 +89,11 @@ internal sealed class ColourFontCost
     {
         try
         {
-            var header = PeachImage.Image.Identify(new MemoryStream(file));
+            var withoutProfile = ColourProfile.RemovedFrom(file);
+            // For a picture of an effect the engine decodes the file as it is in the font, and it reads the profile of a JPEG.
+            if (withoutProfile != file && file is [0xff, 0xd8, ..])
+                return false;
+            var header = PeachImage.Image.Identify(new MemoryStream(withoutProfile));
             return (long)header.Width * header.Height <= MostPixels && !header.IsAnimated;
         }
         // What is no image cannot be decoded either.

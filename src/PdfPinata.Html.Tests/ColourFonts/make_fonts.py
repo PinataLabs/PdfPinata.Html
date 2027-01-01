@@ -33,6 +33,8 @@ PinataHostileSvg  OpenType SVG. Each glyph has a grey square outline.
                   U+E003  masks that each show the next one twice
                   U+E004  a blue square, a style sheet and an image that are elsewhere
 PinataBroken      sbix: U+1F600 has data that is no image, and no outline.
+PinataProfilePng, PinataProfileJpeg and PinataProfileSvg   U+1F600 is a red PNG, a JPEG in four inks or a blue
+                  square in SVG, with a colour profile that says it has 32 million tags and has none.
 """
 import struct
 import zlib
@@ -91,12 +93,13 @@ def save(builder, file):
     font.save(HERE / file)
 
 
-def png(width, height, rgba):
+def png(width, height, rgba, profile=None):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
     rows = b"".join(b"\0" + bytes(rgba) * width for _ in range(height))
     header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
+    described = b"" if profile is None else chunk(b"iCCP", b"p\0\0" + zlib.compress(profile))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + described + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
 
 
 RED_PNG = png(16, 16, (255, 0, 0, 255))
@@ -141,12 +144,12 @@ def version1():
     save(builder, "PinataColourV1.ttf")
 
 
-def sbix(name, file, pictures, character=0x1F600):
+def sbix(name, file, pictures, character=0x1F600, kind="png "):
     builder = build(name, {"smile": []}, {character: "smile"})
     table = newTable("sbix")
     for size, data in pictures.items():
         strike = Strike(ppem=size, resolution=72)
-        strike.glyphs["smile"] = SbixGlyph(glyphName="smile", graphicType="png ", imageData=data, originOffsetX=size // 10, originOffsetY=0)
+        strike.glyphs["smile"] = SbixGlyph(glyphName="smile", graphicType=kind, imageData=data, originOffsetX=size // 10, originOffsetY=0)
         table.strikes[size] = strike
     builder.font["sbix"] = table
     save(builder, file)
@@ -275,6 +278,21 @@ def hostile():
     save(builder, "PinataHostile.ttf")
 
 
+def profiles():
+    claims = bytes(128) + struct.pack(">I", 32_000_000) + bytes(8)
+
+    def segment(marker, data):
+        return struct.pack(">BBH", 0xFF, marker, len(data) + 2) + data
+    inks = b"\xff\xd8" + segment(0xE2, b"ICC_PROFILE\0\1\1" + claims) + segment(0xDB, b"\0" + b"\x08" * 64) \
+        + segment(0xC0, bytes([8, 0, 8, 0, 8, 4, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0, 4, 0x11, 0])) \
+        + segment(0xC4, bytes([0, 1, 1, *bytes(14), 7, 8])) + segment(0xC4, bytes([16, 1, *bytes(15), 0])) \
+        + segment(0xDA, bytes([4, 1, 0, 2, 0, 3, 0, 4, 0, 0, 63, 0])) + bytes.fromhex("7f4fe9fd3fbfffd9")
+    sbix("Profile Png", "PinataProfilePng.ttf", {20: png(16, 16, (255, 0, 0, 255), claims)})
+    sbix("Profile Jpeg", "PinataProfileJpeg.ttf", {20: inks}, kind="jpg ")
+    svg_font("Profile Svg", "PinataProfileSvg.ttf", {0x1F600: f'<color-profile name="p" href="data:;base64,{b64encode(claims).decode()}"/>'
+                                                     '<rect id="GLYPH" x="100" y="-800" width="800" height="800" fill="#00f"/>'})
+
+
 def shift(paint, after, by):
     """Moves the references to layers that followed the ones that were made longer."""
     if paint.Format == ot.PaintFormat.PaintColrLayers:
@@ -298,3 +316,4 @@ if __name__ == "__main__":
     hostile()
     hostile_shapes()
     hostile_svg()
+    profiles()

@@ -48,11 +48,13 @@ internal sealed record PageImage(int Width, int Height, byte[] Rgb)
             throw new ArgumentException($"The pages differ in size: {Width} x {Height} and {other.Width} x {other.Height} pixels.");
         var different = 0;
         for (var i = 0; i < Rgb.Length; i += 3)
-            if (Math.Abs(Rgb[i] - other.Rgb[i]) > VisibleDifference || Math.Abs(Rgb[i + 1] - other.Rgb[i + 1]) > VisibleDifference
-                || Math.Abs(Rgb[i + 2] - other.Rgb[i + 2]) > VisibleDifference)
+            if (Differs(Rgb.AsSpan(i, 3), other.Rgb.AsSpan(i, 3)))
                 different++;
         return 100.0 * different / (Width * Height);
     }
+
+    public static bool Differs(ReadOnlySpan<byte> one, ReadOnlySpan<byte> other) =>
+        Math.Abs(one[0] - other[0]) > VisibleDifference || Math.Abs(one[1] - other[1]) > VisibleDifference || Math.Abs(one[2] - other[2]) > VisibleDifference;
 
     public (int Left, int Top, int Right, int Bottom)? BoundsOf((byte R, byte G, byte B) colour)
     {

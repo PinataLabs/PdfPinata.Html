@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>mask-opacity</title><style>
+@page { size: 300pt 220pt; margin: 20pt }
+body { font: 10pt/1.4 'Liberation Sans', sans-serif; margin: 0 }
+.masked { float: left; width: 70pt; height: 70pt; margin: 0 8pt 0 0; mask-image: linear-gradient(90deg, #000, transparent) }
+.masked div { height: 70pt; background: #125c8c }
+</style></head><body>
+<div class=masked><div></div></div>
+<div class=masked><div style="opacity: .5"></div></div>
+<div class=masked><div style="filter: invert(1)"></div></div>
+</body></html>

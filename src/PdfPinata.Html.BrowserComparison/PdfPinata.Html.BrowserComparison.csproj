@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PeachPDF" Version="$(PeachEngineVersion)" />
+    <PackageReference Include="bblanchon.PDFium.Linux" Version="162.0.8244" />
+    <PackageReference Include="bblanchon.PDFium.macOS" Version="162.0.8244" />
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="162.0.8244" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PdfPinata.Html\PdfPinata.Html.csproj" />
+  </ItemGroup>
+
+  <!-- The renderers, the reader and the page comparison are the tests' own, so both measure the same way. -->
+  <ItemGroup>
+    <Compile Include="..\PdfPinata.Html.Tests\Support\PageImage.cs;..\PdfPinata.Html.Tests\Support\Pdfium.cs;..\PdfPinata.Html.Tests\Support\Renderers.cs;..\PdfPinata.Html.Tests\Support\SavedPdf.cs"
+             LinkBase="Support" />
+    <None Include="..\PdfPinata.Html.Tests\Documents\*.html" LinkBase="Documents" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\external\PdfPinata\src\PdfPinata.Test\Assets\Fonts\*.ttf;..\..\external\PdfPinata\src\PdfPinata.Test\Assets\Fonts\*.otf"
+          LinkBase="Fonts" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Documents\*.html;Cases\*.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>footnote-number-not-raised</title><style>
+@page { size: 300pt 220pt; margin: 20pt }
+body { font: 10pt/1.4 'Liberation Sans', sans-serif; margin: 0 }
+p { margin: 0 }
+.note { float: footnote }
+.raised::footnote-call { font-variant-position: normal; vertical-align: super; font-size: 65% }
+.lifted::footnote-call { font-variant-position: normal; vertical-align: 4pt; font-size: 65% }
+.moved::footnote-call { font-variant-position: normal; position: relative; top: -4pt; font-size: 65% }
+</style></head><body>
+<p>Default<span class=note>Note.</span>, super<span class="note raised">Note.</span>, a length<span class="note lifted">Note.</span>, moved<span class="note moved">Note.</span>, and sup<sup>5</sup>.</p>
+</body></html>

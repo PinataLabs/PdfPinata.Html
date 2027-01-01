@@ -13,7 +13,6 @@
     <PublishAot Condition="'$(Native)' == 'true'">true</PublishAot>
   </PropertyGroup>
 
-  <!-- A warning from any assembly fails the publish. There is none today, from the engine or from .NET either. -->
   <PropertyGroup>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>
     <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>

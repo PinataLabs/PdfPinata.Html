@@ -35,10 +35,10 @@ internal sealed class FontLibrary
             var file = font.ToArray();
             try
             {
-                var (contentHash, face) = Probe(file);
+                var (contentHash, face) = ReadFace(file);
                 faces[contentHash] = face;
             }
-            catch (Exception e) when (e is TypefaceFormatException or ArgumentException)
+            catch (ArgumentException e)
             {
                 throw new ArgumentException($"Font {files.Count} of the options is not a font file that can be read.", "options", e);
             }
@@ -53,6 +53,19 @@ internal sealed class FontLibrary
     /// where two fonts share a name. A set that holds this one font, in a family nothing else is in,
     /// can only answer with it, whatever is installed on the machine.
     /// </summary>
+    /// <exception cref="ArgumentException">The engine or PdfPinata cannot read the font.</exception>
+    public static (string ContentHash, XFontFace Face) ReadFace(byte[] file)
+    {
+        try
+        {
+            return Probe(file);
+        }
+        catch (Exception e) when (e is TypefaceFormatException or InvalidOperationException)
+        {
+            throw new ArgumentException("The engine cannot read the font.", nameof(file), e);
+        }
+    }
+
     private static (string ContentHash, XFontFace Face) Probe(byte[] file)
     {
         var set = new FontSet();

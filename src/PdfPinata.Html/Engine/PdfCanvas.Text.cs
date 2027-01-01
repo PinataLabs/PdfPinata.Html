@@ -100,6 +100,8 @@ internal sealed partial class PdfCanvas
         {
             // A glyph of no length is a mark cut from the letter before it, and belongs to that letter.
             var cluster = glyph.ClusterLength == 0 ? Math.Max(glyph.ClusterStart - 1, 0) : glyph.ClusterStart;
+            if (cluster > 0 && char.IsLowSurrogate(str[cluster]))
+                cluster--;
             glyphs.Add(new ShapedGlyph((ushort)glyph.GlyphIndex, cluster,
                 typeface.GetAdvance((ushort)glyph.GlyphIndex) + glyph.XAdvanceDelta + spacing, glyph.XOffset, glyph.YOffset));
         }

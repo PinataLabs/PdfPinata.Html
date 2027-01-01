@@ -78,7 +78,6 @@ public class ImageTests
         ShouldBeNear(page.BoundsOf((0, 0, 255)), (507, 516, left + 205 + (int)Math.Round(edge * 10), top + 205 + (int)Math.Round(edge * 10)));
     }
 
-    /// <summary>Content that is missing leaves the mark of its box behind, and the mark belongs to nothing else.</summary>
     [Test]
     [Arguments("""<img src="data:image/png;base64,AAAA" alt="" style="left: 10.7pt; top: 11.6pt"><i style="left: 50.7pt; top: 11.6pt; overflow: hidden; background: #f00"></i>""", 907, 516)]
     [Arguments("""<img src="data:image/png;base64,AAAA" style="left: 10.7pt; top: 11.6pt; width: 40pt; height: 40pt"><i style="left: 20pt; top: 20pt; background: url({red}) 0 0 / 20pt 20pt"></i>""", 600, 600)]
@@ -90,7 +89,6 @@ public class ImageTests
         ShouldBeNear(page.BoundsOf((255, 0, 0)), (left, top, left + 200, top + 200));
     }
 
-    /// <summary>The mark is a background in the style sheet of the package, and must change no background of the document.</summary>
     [Test]
     public async Task A_background_image_of_the_document_on_an_image_is_repeated_from_its_padding_box()
     {

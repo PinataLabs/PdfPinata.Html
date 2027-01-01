@@ -4,10 +4,9 @@ namespace PdfPinata.Html.Engine;
 
 /// <content>
 /// Engine 0.10.2 rounds the place of an image, an inline SVG or a frame down to a whole point, and
-/// its box is not rounded (jhaygood86/PeachPDF#2562, which the engine after it has mended). So a clear
+/// its box is not rounded (jhaygood86/PeachPDF#2562, fixed there and not yet released). So a clear
 /// background, which the engine draws first and does not round, marks the box of the content, and the
-/// content is moved back to it. Content whose own style sets a <c>background</c> or
-/// <c>background-image</c> has no mark, and stays where the engine puts it.
+/// content is moved back to it.
 /// </content>
 internal sealed partial class PdfCanvas
 {
@@ -20,8 +19,7 @@ internal sealed partial class PdfCanvas
 
     private Rect? _contentBox;
 
-    /// <summary>The gradient is as large as the content, whatever is filled with it.</summary>
-    private bool IsContentBoxMark(Brush brush)
+    private bool TryMarkContentBox(Brush brush)
     {
         if (brush is not RadialGradientBrush { Stops: [var first, .., var last] } mark || first.PaintColor != MarkStart || last.PaintColor != MarkEnd)
             return false;
@@ -29,10 +27,7 @@ internal sealed partial class PdfCanvas
         return true;
     }
 
-    /// <summary>
-    /// The engine draws the content as the first image or the first clip to a rectangle after the mark. So the mark
-    /// ends there, and at a transform, whether or not it is used: content that is missing leaves it to nothing else.
-    /// </summary>
+    /// <summary>The engine draws the content as the first image or the first clip to a rectangle after the mark.</summary>
     private Rect? TakeContentBox()
     {
         var box = _contentBox;
@@ -45,7 +40,7 @@ internal sealed partial class PdfCanvas
             ? new Rect(drawn.X + box.X - Math.Floor(box.X), drawn.Y + box.Y - Math.Floor(box.Y), drawn.Width, drawn.Height)
             : drawn;
 
-    /// <summary>The engine draws some content under a clip to its rounded box, and all of it moves with the clip.</summary>
+    /// <summary>The engine draws some content under a clip to its rounded box.</summary>
     private void MoveToContentBox(Rect clip)
     {
         if (TakeContentBox() is { } box && IsIn(Rounded(box), clip) && IsIn(clip, Rounded(box)))

@@ -39,7 +39,6 @@ public class EngineFaultTests
     private const string Svg = """<svg viewBox="0 0 20 20" style="display: block; width: 20pt; height: 20pt; {0}"><rect width="20" height="20" fill="#f00"/></svg>""";
     private const string Png = """<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC" style="display: block; width: 20pt; height: 20pt; {0}">""";
 
-    /// <summary>A <c>background</c> of its own takes away the mark by which the package finds the box of an image.</summary>
     [Test]
     public async Task An_image_with_a_background_of_its_own_is_moved_and_one_with_a_background_colour_is_not()
     {
@@ -47,7 +46,7 @@ public class EngineFaultTests
         (await LeftOfTheImageAsync(Svg, "background-color: #eee")).Should().Be(43, TheAdviceFails);
     }
 
-    /// <summary>The engine turns the image after it draws the mark, and the package does not follow the turn.</summary>
+    /// <summary>The engine turns the image after it draws the mark.</summary>
     [Test]
     public async Task An_image_that_image_orientation_turns_stays_where_the_engine_puts_it()
     {

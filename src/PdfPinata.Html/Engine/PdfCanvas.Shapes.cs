@@ -27,7 +27,7 @@ internal sealed partial class PdfCanvas
     public override void DrawRectangle(Brush brush, double x, double y, double width, double height)
     {
         context.ThrowIfStopped();
-        if (IsContentBoxMark(brush))
+        if (TryMarkContentBox(brush))
             return;
         if (ToXBrush(brush) is { } fill)
         {
@@ -48,7 +48,7 @@ internal sealed partial class PdfCanvas
     public override void DrawPath(Brush brush, GraphicsPath path)
     {
         context.ThrowIfStopped();
-        if (IsContentBoxMark(brush))
+        if (TryMarkContentBox(brush))
             return;
         var area = ((PdfPath)path).ToXPath();
         if (ToXBrush(brush) is { } fill)
@@ -107,7 +107,7 @@ internal sealed partial class PdfCanvas
 
     private void Place(Image image, Rect destRect)
     {
-        TakeContentBox();
+        _contentBox = null;
         context.CountPlacing();
         switch (image)
         {
@@ -159,9 +159,10 @@ internal sealed partial class PdfCanvas
         var toEllipse = new XMatrix(1, 0, 0, squash, 0, radial.Center.Y * (1 - squash));
         var line = radial.Spread == GradientSpread.Repeat ? MovedPastStart(radial.Stops) : radial.Stops;
         // PDFium reads the colours at 256 places and takes the last of them, short of the end, for all that lies beyond the circle.
-        // Where the colours still change there, the last one is given a length of its own.
-        if (radial.Spread != GradientSpread.Repeat && line is [.., var before, var last] && Math.Max(last.Position, 1) is var end && end - before.Position < end / 16)
-            line = [.. line, last with { Position = end * 129 / 128 }];
+        const double ShareWhereTheLastPlaceIsStillAMixture = 1.0 / 16, PastTheLastPlace = 129.0 / 128;
+        if (radial.Spread != GradientSpread.Repeat && line is [.., var before, var last] && Math.Max(last.Position, 1) is var end
+            && end - before.Position < end * ShareWhereTheLastPlaceIsStillAMixture)
+            line = [.. line, last with { Position = end * PastTheLastPlace }];
         // A circle has no radius below none, so the gradient starts at the start of its line.
         var (_, to, stops) = ToXStops(line, earliest: 0);
         var outer = new XPoint(focus.X + (radial.Center.X - focus.X) * to, focus.Y + (radial.Center.Y - focus.Y) * to);

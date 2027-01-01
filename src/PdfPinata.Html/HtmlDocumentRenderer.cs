@@ -66,8 +66,8 @@ public sealed class HtmlDocumentRenderer
     /// <exception cref="ArgumentNullException"><paramref name="html"/> or <paramref name="document"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The HTML cannot be rendered. The message says why: for example, there is no font to set text
-    /// in, some text needs a font of the machine that cannot be embedded, or the elements are nested
+    /// The HTML cannot be rendered. The message says why: for example, there is no font at all, which
+    /// fails even where the HTML has no text, some text needs a font of the machine that cannot be embedded, or the elements are nested
     /// too deeply.
     /// </exception>
     public async Task<HtmlRenderResult> RenderAsync(string html, PdfDocument document, CancellationToken cancellationToken = default)
@@ -105,8 +105,7 @@ public sealed class HtmlDocumentRenderer
         }).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         context.CheckFallback();
-        // The engine resolves the fonts of a page margin box without a word about a family that is not there.
-        context.NoteFamilies(MarginBoxFamilies.NamedIn(html));
+        context.NoteMarginBoxFamilies();
 
         using (var measuring = PdfCanvas.ForMeasuring(context))
             await layout.LayoutAsync(measuring).ConfigureAwait(false);

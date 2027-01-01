@@ -46,10 +46,10 @@ A document looks the same on every machine, because the renderer uses only the f
 - Add each font file to `HtmlRenderOptions.Fonts` as bytes. The HTML names it by the family the file gives itself, and the renderer matches weight and style as CSS does. Add a file for each weight and style that the HTML uses.
 - The HTML can carry fonts in `@font-face` rules as `data:` URIs.
 - Text that names no font, or only families that are not there, takes `HtmlRenderOptions.FallbackFamily`. Without one, it takes the family of the first font you added. This includes `serif`, `sans-serif`, `monospace`, and page headers and footers.
-- `result.MissingFontFamilies` lists the families that the HTML names for its text and that were not there. It does not list a family that only an SVG drawing names.
+- `result.MissingFontFamilies` lists the families that the HTML names for its text and that were not there. It does not list a family that only an SVG drawing names. For page headers and footers, it reads only the `<style>` elements, and it can list a family of an `@page` rule that no page uses.
 - A character that no font has is drawn as the missing-glyph box of the font. Formulas in MathML need a math font.
 - To use the fonts of the machine too, set `HtmlRenderOptions.UseSystemFonts`. The default family is then the one of the platform, and `local()` in `@font-face` finds installed fonts. Not every installed font can be embedded, and the call fails if it cannot embed one.
-- With no font at all, the call fails and the message says what to do.
+- With no font at all, the call fails and the message says what to do. This is so even if the HTML has no text.
 
 ## Build and test
 

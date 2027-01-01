@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using PdfPinata.Html.Tests.Support;
 using PdfPinata.Pdf;
+using PeachBrackets;
 using PeachDrawing.Text;
 using TUnit.Core;
 
@@ -119,6 +120,59 @@ public class FontTests
     }
 
     [Test]
+    public async Task A_page_header_passes_over_a_platform_default_font_that_was_not_given()
+    {
+        var renderer = Renderer([TestFonts.Own("Regular"), TestFonts.Read("SourceCodePro-Regular.otf")]);
+
+        var listed = await Renderers.RenderAsync(Header($"font-family: '{FontDefaults.DefaultFamily}', sans-serif, 'Source Code Pro'"), renderer);
+        var unnamed = await Renderers.RenderAsync(Header("color: black"), renderer);
+
+        PdfFonts.In(listed).Should().Equal("Source Code Pro");
+        PdfFonts.In(unnamed).Should().Equal("Pinata Testfont");
+    }
+
+    [Test]
+    [Arguments("content: '{h}'; font-family: Nonesuch", "Nonesuch")]
+    [Arguments("font: italic bold 9pt/1.2 Nonesuch, 'Source Code Pro' !important", "Nonesuch")]
+    [Arguments("font-family: 'One, Two', Source   Code\\ Pro", "One, Two")]
+    [Arguments("font-family: 'Source Code Pro', serif", null)]
+    [Arguments("font-family: var(--none)", null)]
+    public async Task The_missing_families_of_a_page_header_are_reported_by_the_names_CSS_gives_them(string declarations, string? missing)
+    {
+        var renderer = Renderer([TestFonts.Read("SourceCodePro-Regular.otf")]);
+        const string inAComment = "<!-- <style>@page { @top-left { content: 'old'; font-family: Old } }</style> -->";
+
+        var result = await renderer.RenderAsync(inAComment + Header(declarations), new PdfDocument());
+
+        result.MissingFontFamilies.Should().Equal(missing is null ? [] : [missing]);
+    }
+
+    [Test]
+    [Arguments(":where(html) { font-family: 'Source Code Pro' }")]
+    [Arguments("@layer base { html { font-family: 'Source Code Pro' } }")]
+    [Arguments("* { font-family: 'Source Code Pro' }")]
+    public async Task Any_rule_of_the_HTML_that_names_a_font_for_its_root_applies(string rule)
+    {
+        var renderer = Renderer([TestFonts.Own("Regular"), TestFonts.Read("SourceCodePro-Regular.otf")]);
+
+        var pdf = await Renderers.RenderAsync($"<style>{rule}</style><p>text</p>", renderer);
+
+        PdfFonts.In(pdf).Should().Equal("Source Code Pro");
+    }
+
+    [Test]
+    public async Task A_character_asked_for_as_an_emoji_comes_from_a_colour_font_given()
+    {
+        var renderer = Renderer([TestFonts.Read("LiberationSans-Regular.ttf"), TestFonts.InColour(TestFonts.Own("Regular"))]);
+
+        var emoji = await Renderers.RenderAsync("<p style=\"font-family: 'Liberation Sans'\">\u263A\uFE0F</p>", renderer);
+        var text = await Renderers.RenderAsync("<p style=\"font-family: 'Liberation Sans'\">\u263A\uFE0E</p>", renderer);
+
+        PdfFonts.In(emoji).Should().Contain("Pinata Testfont");
+        PdfFonts.In(text).Should().Equal("Liberation Sans");
+    }
+
+    [Test]
     public async Task Without_a_chosen_fallback_the_first_font_given_is_it_and_nothing_is_missing()
     {
         var renderer = Renderer([TestFonts.Read("SourceCodePro-Regular.otf"), TestFonts.Own("Regular")]);
@@ -144,11 +198,13 @@ public class FontTests
     }
 
     [Test]
-    public async Task With_no_font_at_all_the_error_says_what_to_do()
+    [Arguments("<p>text</p>")]
+    [Arguments("<div style=\"width: 9px; height: 9px; background: red\"></div>")]
+    public async Task With_no_font_at_all_the_error_says_what_to_do(string html)
     {
         var document = new PdfDocument();
 
-        var call = () => new HtmlDocumentRenderer().RenderAsync("<p>text</p>", document);
+        var call = () => new HtmlDocumentRenderer().RenderAsync(html, document);
 
         (await call.Should().ThrowAsync<InvalidOperationException>()).Which.Message
             .Should().Contain("no font").And.Contain("Fonts of the options").And.Contain("@font-face").And.Contain("UseSystemFonts");
@@ -223,6 +279,8 @@ public class FontTests
             options.Fonts.Add(font);
         return new HtmlDocumentRenderer(options);
     }
+
+    private static string Header(string declarations) => $"<style>@page {{ @top-left {{ content: 'header'; {declarations} }} }}</style>";
 
     private static string Svg(string family) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
         $"<svg xmlns='http://www.w3.org/2000/svg' width='100' height='20'><text x='0' y='15' font-family=\"{family}\">image</text></svg>"));

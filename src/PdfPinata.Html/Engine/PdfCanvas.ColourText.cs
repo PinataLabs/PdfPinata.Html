@@ -74,7 +74,7 @@ internal sealed partial class PdfCanvas
                     at += glyph.Advance * scale;
                 }
             }
-            graphics.DrawShapedRun(run, str[from..to], visible ? shown : hidden, visible ? TextBrush(color) : new XSolidBrush(XColor.FromArgb(0, 0, 0, 0)),
+            Graphics.DrawShapedRun(run, str[from..to], visible ? shown : hidden, visible ? TextBrush(color) : new XSolidBrush(XColor.FromArgb(0, 0, 0, 0)),
                 new XPoint(x, baseline));
             x += part.Sum(glyph => glyph.Advance) * scale;
         }
@@ -145,7 +145,8 @@ internal sealed partial class PdfCanvas
         var form = (PdfCanvas)canvas;
         form._inGlyph = true;
         var index = palette?.BasePaletteIndex ?? 0;
-        var overrides = palette?.Overrides.ToDictionary(entry => entry.Key, entry => entry.Value);
+        // A rule may name an entry twice, and the last colour counts.
+        var overrides = palette?.Overrides.GroupBy(entry => entry.Key).ToDictionary(entry => entry.Key, entry => entry.Last().Value);
         using (form)
         {
             if (art != GlyphArt.Svg || !typeface.TryGetSvgGlyph(glyph, out var svg)

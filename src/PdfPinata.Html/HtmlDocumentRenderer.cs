@@ -129,7 +129,7 @@ public sealed class HtmlDocumentRenderer
     {
         var nesting = new NestingGuard();
         var resources = new DocumentResources(_resourceRules, nesting, run);
-        nesting.CheckHtml(html, resources.BaseAddress);
+        html = nesting.CheckHtml(html, resources.BaseAddress);
         try
         {
             return await AddPagesAsync(html, document, run, resources).ConfigureAwait(false);

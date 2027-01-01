@@ -140,7 +140,7 @@ internal sealed partial class PdfCanvas
 
         var direction = settings.ReverseForDisplay ? XTextDirection.RightToLeft : XTextDirection.LeftToRight;
         if (!TryDrawInColour(str, font, glyphs, direction, color, x, baseline, palette))
-            graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), TextBrush(color), new XPoint(x, baseline));
+            Graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), TextBrush(color), new XPoint(x, baseline));
     }
 
     public override void DrawGlyphs(IReadOnlyList<GlyphPlacement> glyphs, Font font, PaintColor color)
@@ -154,7 +154,7 @@ internal sealed partial class PdfCanvas
             // A glyph reached by its number alone stands for no character, and a run has to name one.
             var text = string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text;
             if (!TryDrawInColour(text, font, only, XTextDirection.LeftToRight, color, glyph.X, glyph.Y, palette: null))
-                graphics.DrawShapedRun(new ShapedRun(only, typeface.Metrics.UnitsPerEm), text, drawn, fill, new XPoint(glyph.X, glyph.Y));
+                Graphics.DrawShapedRun(new ShapedRun(only, typeface.Metrics.UnitsPerEm), text, drawn, fill, new XPoint(glyph.X, glyph.Y));
         }
     }
 

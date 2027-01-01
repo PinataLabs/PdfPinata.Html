@@ -29,7 +29,7 @@ internal static class TextOnlyFont
             if (read.TryGetValue(tag, out var table))
                 tables[tag] = table.ToArray();
         }
-        // The places in loca are four bytes each. The head read keeps the length of those the font has.
+        // loca is written with places of four bytes, whatever the font read has.
         BinaryPrimitives.WriteInt16BigEndian(tables["head"].AsSpan(50), 1);
         // One subtable of format 4, for Windows and Unicode, whose one segment maps nothing. PdfPinata asks for one.
         tables["cmap"] = [0, 0, 0, 1, 0, 3, 0, 1, 0, 0, 0, 12, 0, 4, 0, 24, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 255, 255, 0, 0, 255, 255, 0, 1, 0, 0];
@@ -51,7 +51,7 @@ internal static class TextOnlyFont
             {
                 var width = BinaryPrimitives.ReadUInt16BigEndian(tables["hmtx"].AsSpan(Math.Min(glyph, widths - 1) * 4));
                 // Each box starts at 0, and PdfPinata writes the metrics of every glyph into the document.
-                var bearing = widths * 4 > glyph * 4 ? glyph * 4 + 2 : widths * 4 + (glyph - widths) * 2;
+                var bearing = glyph < widths ? glyph * 4 + 2 : widths * 4 + (glyph - widths) * 2;
                 BinaryPrimitives.WriteInt16BigEndian(tables["hmtx"].AsSpan(bearing), 0);
                 // PDFium takes glyphs that lie on one another for one, if their boxes are alike. So a box is as high
                 // as the outline of its glyph, where that has one, and as wide for a glyph with no advance.

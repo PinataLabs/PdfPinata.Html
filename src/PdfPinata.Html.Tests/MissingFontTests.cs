@@ -44,6 +44,9 @@ public class MissingFontTests
             "<iframe src=\"data:text/html,%3Csvg width='100' height='20'%3E%3Ctext y='15' font-family%3D'{0}'%3Eletters%3C/text%3E%3C/svg%3E\"></iframe>",
             "<svg width='100' height='20'><image width='100' height='20' href=\"" + DrawingInData + "\"/></svg>",
             "<img src='https://example.com/holding-a-drawing.svg'>",
+            "<iframe src='https://example.com/frame.html'></iframe>",
+            "<iframe src='https://example.com/drawing.svg'></iframe>",
+            "<object data='https://example.com/drawing.svg'></object>",
             "<style>@page {{ @top-left {{ content: 'letters'; font-family: '{0}', serif }} }}</style>",
             "<style>@page {{ font: 9pt '{0}'; @top-left {{ content: 'letters' }} }}</style>",
             "<style>:root {{ --stack: '{0}', serif }} @page {{ @top-left {{ content: 'letters'; font-family: var(--stack) }} }}</style>",
@@ -96,6 +99,20 @@ public class MissingFontTests
         var (missing, _) = await RenderAsync(string.Format(mention, family), family);
 
         missing.Should().BeEmpty();
+    }
+
+    /// <summary>What the engine reads as text can hold the name. A file that it does not read so cannot.</summary>
+    [Test]
+    [Arguments("<iframe src='https://example.com/file.bin'></iframe><p>letters</p><iframe srcdoc='<p>letters</p>'></iframe>")]
+    [Arguments("<img src='https://example.com/file.bin'><iframe src='https://example.com/page.html'></iframe>")]
+    public async Task What_looks_like_a_family_in_a_file_that_is_not_text_is_not_reported(string html)
+    {
+        foreach (var family in new[] { "Nonesuch Sans", FontDefaults.DefaultFamily })
+        {
+            var (missing, _) = await RenderAsync(html, family);
+
+            missing.Should().BeEmpty();
+        }
     }
 
     [Test]
@@ -233,8 +250,11 @@ public class MissingFontTests
         var files = new Dictionary<string, string>
         {
             ["/linked.css"] = $"text {{ font-family: '{family}' }}",
+            ["/page.html"] = "<p>letters</p>",
             ["/importing.css"] = "@import 'linked.css';",
             ["/page.css"] = $"/* @page */ @page {{ @top-left {{ content: 'letters'; font-family: '{family}' }} }}",
+            ["/frame.html"] = $"<svg width='100' height='20'><text y='15' font-family=\"'{family}'\">letters</text></svg>",
+            ["/file.bin"] = $"\0\u0001 font-family: '{family}'; <text>",
             ["/importing-page.css"] = "@import 'page.css';",
             ["/holding-a-drawing.svg"] = $"<svg xmlns='http://www.w3.org/2000/svg' width='100' height='20'><image width='100' height='20' href=\"{string.Format(DrawingInData, family)}\"/></svg>",
             ["/drawing.svg"] = $"<svg xmlns='http://www.w3.org/2000/svg' width='100' height='20'><text y='15' font-family=\"'{family}'\">letters</text></svg>",

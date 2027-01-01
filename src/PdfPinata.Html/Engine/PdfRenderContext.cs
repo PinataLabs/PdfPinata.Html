@@ -68,6 +68,7 @@ internal sealed class PdfRenderContext : RenderContext
     private bool _marginBoxHasStandIn;
 
     private readonly DocumentResources _resources;
+    private int _patternTiles;
 
     private PdfRenderContext(FontLibrary fonts, string html, DocumentResources resources)
     {
@@ -253,8 +254,17 @@ internal sealed class PdfRenderContext : RenderContext
 
     public void CountPicture(RasterSurface picture) => _resources.CountPicture((long)picture.Width * picture.Height);
 
-    /// <summary>A background can repeat a tile millions of times, and the page has an entry for each.</summary>
     public void CountPlacing() => _resources.CountPicture(DocumentResources.PixelsForAPlacing);
+
+    /// <param name="area">What the pattern covers, in square points.</param>
+    public void CountPattern(double area) =>
+        _resources.CountPicture(DocumentResources.PixelsForAPattern + (long)Math.Min(area / DocumentResources.PatternPointsForAPixel, int.MaxValue));
+
+    public void CountPatternTile()
+    {
+        if (++_patternTiles % DocumentResources.PatternTilesForAPixel == 0)
+            _resources.CountPicture(1);
+    }
 
     public FontFaces FacesOf(Typeface typeface)
     {
@@ -276,8 +286,9 @@ internal sealed class PdfRenderContext : RenderContext
     {
         (_marginBoxLists, _nextOfThePlatformDefault) = (null, null);
         MapNames(_named.Read(text, isStyleSheet));
-        while (_resources.EmbeddedTexts.TryDequeue(out var embedded))
+        foreach (var embedded in _resources.EmbeddedTexts)
             MapNames(_named.Read(embedded, isStyleSheet: false));
+        _resources.EmbeddedTexts.Clear();
     }
 
     private void MapNames(IEnumerable<string> names)

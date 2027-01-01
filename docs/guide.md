@@ -34,6 +34,31 @@ A document looks the same on every machine, because the renderer uses only the f
 - To use the fonts of the machine too, set `HtmlRenderOptions.UseSystemFonts`. The default family is then the one of the platform, and `local()` in `@font-face` finds installed fonts. Not every installed font can be embedded, and the call fails if it cannot embed one.
 - With no font at all, the call fails and the message says what to do. This is so even if the HTML has no text.
 
+## Colour fonts and emoji
+
+The renderer draws the glyphs of a colour font in their colours, and their characters can be selected, searched and copied. Give it the font, as any other: it has no emoji font of its own.
+
+These are drawn:
+
+- Layers of outlines in the colours of a palette (`COLR` version 0 with `CPAL`), as in Segoe UI Emoji. `font-palette` and `@font-palette-values` choose the palette and change its colours.
+- Gradients, transforms and composition (`COLR` version 1). Two paints are only approximated: the composition `plus`, and a repeating radial gradient whose two circles do not share a centre.
+- Pictures (`sbix`, and `CBDT`, as in Noto Color Emoji).
+- SVG drawings in the font.
+
+These are drawn in the colour of the text instead, if the glyph has an outline:
+
+- `COLR` in a font whose outlines are CFF, as many OTF files are.
+- An SVG drawing with a `<text>` element, and an SVG drawing or a picture that cannot be read.
+
+If a glyph has nothing that can be drawn, its place stays empty and `result.FontsWithUndrawnGlyphs` names the font.
+
+What else to know:
+
+- A colour glyph is not made bold or italic where the font has no such face.
+- A `text-shadow` of a colour glyph has the colours of the glyph. In a browser it has the colour of the shadow.
+- The font itself is not embedded for the glyphs that are drawn, only a small stand-in that carries their characters. Each different colour glyph adds what it takes to draw it: a few kilobytes for a picture or for a glyph of Noto Color Emoji, and up to 60 kB for one of Segoe UI Emoji, which has many gradients. A glyph that is used again adds very little.
+- A glyph with a very large number of layers or paints gives an `InvalidOperationException`, and so does a call whose colour glyphs are too much to draw together. A hostile font can reach this, and no emoji font that we tried comes near it.
+
 ## Images, style sheets and fonts that the HTML refers to
 
 The HTML can always use what it carries in `data:` URIs. For everything else, set `HtmlRenderOptions.ResourceLoader`. The renderer asks it for each address, and it gives the content or refuses. Without a loader, the renderer refuses everything.
@@ -52,6 +77,9 @@ var options = new HtmlRenderOptions
 - The address is absolute. A relative reference starts from the `<base>` of the HTML, or from `BaseAddress`. Where there is neither, the loader is not asked, and the reference counts as missing.
 - The HTML chooses the addresses. If you did not write the HTML, compare each address with a list of what you allow. Do not fetch whatever is asked for: an address can name a file, or a server that only your network can reach. Check the address again after each redirect.
 - Give the content type where the address does not end in `.css` or `.svg` and the content is a style sheet or an SVG image.
+- An SVG drawing that is used as an image, in an `<img>`, a background or an `<image>` of another drawing, loads nothing, as in a browser. It shows only the images that it carries in `data:` URIs. The loader is not asked for the others, and the result does not list them. To load them, put the drawing in an `<object>`, an `<embed>` or a frame, or write the `<svg>` in the HTML. If the HTML uses one drawing both as an image and in an `<object>`, an `<embed>` or a frame, the image can have them too.
+- A frame shows the page that your loader gives, or an image in its own size, as a browser does. For a font, a PDF or any other file that is not text, the frame stays empty and the address is listed as missing. A frame whose image is in a `data:` URI also stays empty.
+- A photograph is turned as its EXIF data says, as in a browser. To show it as it is stored, set `image-orientation: none`. The layout engine does not turn a photograph in an `<image>` of an SVG drawing, and a browser does.
 - A refused or missing resource does not stop the document. `result.RefusedResources` and `result.MissingResources` list them. An image that cannot be decoded is listed as missing.
 - An exception from the loader ends the call, and the caller gets that exception.
 
@@ -78,6 +106,7 @@ What else to know:
 - While the pages go into your document, a call that passes `TimeLimit` or that you cancel ends when the engine next asks for text, a shape or an image.
 - To make this safe, each call works on its own thread and draws the pages twice, the first time on a document of its own. To draw them once, set `TimeLimit` to `Timeout.InfiniteTimeSpan` and give no cancellation token.
 - The thread of a call reserves 256 MB of address space for its stack. It uses memory only as deep as the HTML nests, which is about 2 MB for an ordinary document. A 32-bit process, or one with a limit on its address space, has room for few calls at once, and a call that cannot start its thread throws `OutOfMemoryException`.
+- A background that repeats more than 64 times is one pattern in the PDF, so a small image that fills a page makes a small file. It still counts towards `TotalImagePixelLimit`, because the engine and the reader step through its tiles: an A4 page filled with an image of one pixel counts as 255,000 pixels.
 - HTML or CSS that is nested too deeply gives an `InvalidOperationException`. It does not overflow the stack, whatever the stack size of your thread. The check is an estimate: it takes every bracket in the CSS of a call as one level more. So it also refuses very large CSS in which nothing nests deeply: six copies of the Bootstrap style sheet, 1.7 MB in all, render, and seven do not.
 - In a browser a call has no thread of its own, and the limits act differently. See the next section.
 

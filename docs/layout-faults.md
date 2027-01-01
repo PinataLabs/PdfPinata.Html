@@ -31,12 +31,12 @@ These faults are in PeachBrackets 0.10.2. [The comparison with a browser](browse
 
 ## Faults and gaps of the package
 
-Each has an issue, which says more.
+Where one has an issue, it says more.
 
 - Text that you copy or extract follows the order in which the page is painted. So a table or a list can come before the text around it ([issue 10](https://github.com/PinataLabs/PdfPinata.Html/issues/10)).
 - A repeating radial gradient whose last stop is inside its radius repeats at the wrong length ([issue 17](https://github.com/PinataLabs/PdfPinata.Html/issues/17)).
-- The glyphs of a colour font are not drawn, and nothing says so ([issue 22](https://github.com/PinataLabs/PdfPinata.Html/issues/22)).
-- A small background image that repeats over a page can pass `TotalImagePixelLimit`, and the call fails. Each tile counts as at least 256 pixels. Use `background-color` for a plain colour, or a larger image ([issue 24](https://github.com/PinataLabs/PdfPinata.Html/issues/24)).
-- A frame whose address is an image that your loader gives shows the bytes of the image as text. Use `<img>` ([issue 25](https://github.com/PinataLabs/PdfPinata.Html/issues/25)).
-- An SVG image loads the images that it names, through your loader. A browser does not load them ([issue 26](https://github.com/PinataLabs/PdfPinata.Html/issues/26)).
+- A `text-shadow` with no blur is written as text, so the words under it can be copied twice. Give the shadow a blur, such as `2pt`, to avoid it.
+- The `text-shadow` of a colour glyph, such as an emoji, has the colours of the glyph and not the colour of the shadow.
+- An emoji made of several joined ones, such as a family, can copy with its parts in another order.
+- In right-to-left text, Chrome's PDF viewer copies an emoji, and any other character outside the basic multilingual plane, as two broken characters.
 - The limits do not stop all that hostile HTML can do ([issue 19](https://github.com/PinataLabs/PdfPinata.Html/issues/19)). See [Limits](guide.md#limits).

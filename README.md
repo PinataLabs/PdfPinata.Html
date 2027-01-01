@@ -54,6 +54,27 @@ A document looks the same on every machine, because the renderer uses only the f
 - To use the fonts of the machine too, set `HtmlRenderOptions.UseSystemFonts`. The default family is then the one of the platform, and `local()` in `@font-face` finds installed fonts. Not every installed font can be embedded, and the call fails if it cannot embed one.
 - With no font at all, the call fails and the message says what to do. This is so even if the HTML has no text.
 
+## Faults of the layout engine
+
+These faults are in PeachBrackets 0.10.2. [The comparison with a browser](docs/browser-comparison.md) lists more of them, with small examples.
+
+- **Do not use `vertical-align: middle` on a tall `inline-block`.** The box covers the line above it. Put the box and its text in a flex row:
+
+  ```html
+  <!-- The box covers the line above it. -->
+  <p><span style="display: inline-block; vertical-align: middle; width: 80pt; height: 80pt"></span> Text</p>
+
+  <!-- The box stays below the line above it. -->
+  <div style="display: flex; align-items: center; gap: 6pt">
+    <span style="width: 80pt; height: 80pt"></span><span>Text</span>
+  </div>
+  ```
+
+- **The number of a footnote can be missing from the text.** This occurs if a picture or a box after the footnote does not fit on the page and moves to the next page. Put `break-before: page` on what moves.
+- **A table with `border-collapse: collapse` and a `<thead>` loses its vertical lines on each page but the last.** Use `border-collapse: separate` with `border-spacing: 0`, and give each cell only a right and a bottom border.
+- **`border-radius` on an `<img>` does nothing.** Put the image in a box with the radius and `overflow: hidden`.
+- **`padding: 0` does not remove the indent of a list.** Set `margin: 0` too.
+
 ## Build and test
 
 PdfPinata is a git submodule at `external/PdfPinata`, and the build compiles it from source.
@@ -65,6 +86,12 @@ git clone --recurse-submodules https://github.com/PinataLabs/PdfPinata.Html.git
 cd PdfPinata.Html
 dotnet build src/PdfPinata.Html.slnx
 dotnet test --solution src/PdfPinata.Html.slnx
+```
+
+To compare the package with a browser, run the command below. It needs Microsoft Edge, Chrome or Chromium, and it is not part of the tests. [The comparison](docs/browser-comparison.md) says what it writes and what it found.
+
+```sh
+dotnet run --project src/PdfPinata.Html.BrowserComparison -c Release
 ```
 
 If you cloned without `--recurse-submodules`, run `git submodule update --init` before you build.

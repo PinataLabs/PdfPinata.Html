@@ -45,7 +45,7 @@ The names in code style are small documents in [`src/PdfPinata.Html.BrowserCompa
 
 ### Faults of the engine
 
-We have not reported these to PeachPDF yet. Each small document is ready to go with a report.
+These are recorded in [issue 30](https://github.com/PinataLabs/PdfPinata.Html/issues/30).
 
 1. **A tall box with `vertical-align: middle` covers the line above it.** In 08 the pie covers its heading. The line gets the right height, but the engine places its content too high in it. `vertical-align-middle` is the smallest case. The engine places `top` and a length such as `-27pt` correctly. The cause in the engine is not known. *To avoid it, use a flex row:* `vertical-align-middle-avoided`.
 2. **The number of a footnote is missing from the text.** It is missing in 08. See [the explanation](#the-missing-footnote-number). `footnote-number-missing`. *To avoid it, force the page break:* `footnote-number-missing-avoided`.
@@ -64,6 +64,13 @@ Five more faults showed in the small documents, and not in the ten:
 - **A mask does not hide a child that has an opacity or a filter of its own.** `mask-opacity`.
 - **An image with a `background` of its own is drawn up to one point away from its box.** The engine rounds the place of every image, inline SVG and frame down to a whole point, and does not round the box. PeachPDF has repaired this after engine 0.10.2 ([issue 2562](https://github.com/jhaygood86/PeachPDF/issues/2562)), and that engine is not released yet. Until then the package moves each image back into its box. It finds the box by a clear `background` in its own style sheet, so an image whose style sets `background` or `background-image` stays where the engine puts it. *To avoid it, set `background-color`.* Three more kinds of image stay there too: one that `image-orientation` turns, an SVG image that `object-fit` draws smaller than its box, and one under a blur or another effect that is drawn as pixels. The clear `background` is a second layer, after a layer of `none`. So one `background-image` of the document keeps the origin and the repeat that CSS gives it, and a second one on the same image does not. A test shows this: `EngineFaultTests`.
 - **An inline block with no visible text is cut in two by the end of a page.** The browser moves it whole to the next page. `empty-box-cut`. *To avoid it, put `break-inside: avoid` on the paragraph around it.*
+
+Four faults set text in the wrong font. The tests for missing fonts showed them. Edge does not have the first three:
+
+- **SVG text does not take the font of the HTML around it.** In `<body style="font-family: 'Source Code Pro'"><svg><text y="15">text</text></svg>`, the engine asks for the default font of the platform. *To avoid it, name a font in a rule for `svg`.* A test shows this: `EngineFaultTests`.
+- **`var()` does nothing in an `@page` rule.** The engine reads `font-family: var(--brand)` there as a family named `var`, and ignores a `font` or a `color` that has a `var()`. *To avoid it, write the value itself.* The package lists the `var()` in `MissingFontFamilies`. A test shows this: `MissingFontTests`.
+- **SVG text does not find a family whose name needs its quotes.** The engine removes the quotes and reads the name again. So `"One, Two"` becomes two families, and `"3of9 Barcode"` none. *To avoid it, give the font a plain name in an `@font-face` rule.*
+- **Page headers whose lists start with the default font of the platform all take the next font of the first list,** if that font is not there. Edge uses the fonts of the machine, so the case does not occur there. The engine asks its host for this font in the same way for each list, so the package cannot tell them apart. *To avoid it, start the list with another font.* A test shows this: `EngineFaultTests`.
 
 ### The engine measures, and the package follows
 
@@ -86,7 +93,7 @@ Five more faults showed in the small documents, and not in the ten:
 ### Ours
 
 19. **Arabic and Devanagari text does not all read back.** The page looks right, and some words that come out of the PDF are wrong. Of the 74 words of 03, split at white space, PDFium gives back 39 and Poppler 37. From Edge's PDF they give back 36 and 43.
-    - **Wrong letters.** PdfPinata can give a glyph only one meaning in a file, outside a marked cluster. Noto Sans Arabic draws one shape for a letter without dots and for the same letter under its dots. So س can come back as ش, and ص as ض, when the file has the dotted letter first. In Devanagari, ा can come back as ो in the same way, so अधिकारों can come back as अधिकोरों. This is a fault of PdfPinata's, and the fix of issue 685 does not cover it.
+    - **Wrong letters.** PdfPinata can give a glyph only one meaning in a file, outside a marked cluster. Noto Sans Arabic draws one shape for a letter without dots and for the same letter under its dots. So س can come back as ش, and ص as ض, when the file has the dotted letter first. In Devanagari, ा can come back as ो in the same way, so अधिकारों can come back as अधिकोरों. This is a fault of PdfPinata's ([issue 719](https://github.com/PinataLabs/PdfPinata/issues/719)), and the fix of issue 685 does not cover it.
     - **Order.** In Arabic, PDFium gives the letters of some words backwards, such as السادة. It does so with some words of Edge's PDF too.
     - **Spaces.** In Arabic, Poppler and MuPDF put spaces inside words, and lose some between Arabic and digits. They do the same with Edge's PDF. In Devanagari, PDFium loses the space after some words, such as धर्म.
     - **Vowel marks.** An Arabic word with vowel marks does not come back from PDFium or Poppler, from either PDF.

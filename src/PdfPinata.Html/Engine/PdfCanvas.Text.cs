@@ -75,6 +75,8 @@ internal sealed partial class PdfCanvas
     {
         if (str.Length == 0)
             return;
+        if (font is StandInFont)
+            context.NoteMarginBoxWithStandIn();
         var metrics = font.Typeface!.Metrics;
         var ascent = font.Height * metrics.CellAscent / metrics.LineSpacing;
         var descent = font.Height * metrics.CellDescent / metrics.LineSpacing;

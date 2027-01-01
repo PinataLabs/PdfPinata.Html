@@ -49,7 +49,9 @@ internal sealed class FontLibrary
             }
             catch (ArgumentException e)
             {
-                throw new ArgumentException($"Font {files.Count} of the options is not a font file that can be read.", "options", e);
+                throw new ArgumentException(OperatingSystem.IsBrowser() && file.AsSpan().StartsWith("wOF2"u8)
+                    ? $"Font {files.Count} of the options is a WOFF2 font, and WOFF2 cannot be read in a browser, because .NET has no Brotli decoder there. Use a TTF, OTF or WOFF file."
+                    : $"Font {files.Count} of the options is not a font file that can be read.", "options", e);
             }
         }
         return new FontLibrary(files, faces.ToFrozenDictionary(), useSystemFonts, fallbackFamily);
@@ -68,7 +70,8 @@ internal sealed class FontLibrary
         {
             return Probe(file);
         }
-        catch (Exception e) when (e is TypefaceFormatException or InvalidOperationException)
+        // A font that is damaged can fail anywhere in the engine, for example with a NullReferenceException.
+        catch (Exception e) when (e is not (ArgumentException or OutOfMemoryException))
         {
             throw new ArgumentException("The engine cannot read the font.", nameof(file), e);
         }

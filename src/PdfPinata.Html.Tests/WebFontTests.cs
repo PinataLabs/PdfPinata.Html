@@ -25,6 +25,19 @@ public class WebFontTests
         namedTheSame.Zip(named).Should().AllSatisfy(pair => pair.First.Rgb.AsSpan().SequenceEqual(pair.Second.Rgb).Should().BeTrue());
     }
 
+    [Test]
+    [Arguments("AxA", true)]
+    [Arguments("xAx", true)]
+    [Arguments("xxx", false)]
+    public async Task A_glyph_that_a_damaged_font_names_and_does_not_have_is_not_drawn(string text, bool showsCapitals)
+    {
+        var font = TestFonts.WithNoSmallLetters(TestFonts.Own("Regular"));
+
+        var pdf = await Renderers.RenderAsync(Face("Damaged", Source(font)) + $"<p style='font: 40pt Damaged'>{text}</p>", new HtmlDocumentRenderer());
+
+        (Pdfium.Render(pdf, dpi: 72)[0].BoundsOf((0, 0, 0)) is not null).Should().Be(showsCapitals);
+    }
+
     public static IEnumerable<Func<(string, byte[])>> UnreadableFonts() =>
     [
         () => ("not a font", "This is not a font."u8.ToArray()),

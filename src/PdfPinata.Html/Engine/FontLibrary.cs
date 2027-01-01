@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using PdfPinata.Drawing;
@@ -12,9 +13,9 @@ namespace PdfPinata.Html.Engine;
 /// </summary>
 internal sealed class FontLibrary
 {
-    private readonly FrozenDictionary<string, XFontFace> _facesByContentHash;
+    private readonly FrozenDictionary<string, EmbeddedFace> _facesByContentHash;
 
-    private FontLibrary(IReadOnlyList<(string Family, byte[] Data)> files, FrozenDictionary<string, XFontFace> facesByContentHash,
+    private FontLibrary(IReadOnlyList<(string Family, byte[] Data)> files, FrozenDictionary<string, EmbeddedFace> facesByContentHash,
         bool useSystemFonts, string? fallbackFamily)
     {
         Files = files;
@@ -30,14 +31,14 @@ internal sealed class FontLibrary
 
     public string? FallbackFamily { get; }
 
-    public bool TryGetFace(Typeface typeface, [MaybeNullWhen(false)] out XFontFace face) =>
+    public bool TryGetFace(Typeface typeface, [MaybeNullWhen(false)] out EmbeddedFace face) =>
         _facesByContentHash.TryGetValue(typeface.ContentHash, out face);
 
     /// <exception cref="ArgumentException">One of the fonts cannot be read.</exception>
     public static FontLibrary Read(IEnumerable<ReadOnlyMemory<byte>> fonts, bool useSystemFonts, string? fallbackFamily)
     {
         var files = new List<(string, byte[])>();
-        var faces = new Dictionary<string, XFontFace>();
+        var faces = new Dictionary<string, EmbeddedFace>();
         foreach (var font in fonts)
         {
             var file = font.ToArray();
@@ -64,7 +65,7 @@ internal sealed class FontLibrary
     /// can only answer with it, whatever is installed on the machine.
     /// </summary>
     /// <exception cref="ArgumentException">The engine or PdfPinata cannot read the font.</exception>
-    public static (string ContentHash, XFontFace Face) ReadFace(byte[] file)
+    public static (string ContentHash, EmbeddedFace Face) ReadFace(byte[] file)
     {
         try
         {
@@ -77,7 +78,7 @@ internal sealed class FontLibrary
         }
     }
 
-    private static (string ContentHash, XFontFace Face) Probe(byte[] file)
+    private static (string ContentHash, EmbeddedFace Face) Probe(byte[] file)
     {
         var set = new FontSet();
         var family = set.AddData(file, new AddOptions { FamilyName = "pdfpinata-html-probe" });
@@ -87,6 +88,18 @@ internal sealed class FontLibrary
 
         // The engine stores a WOFF file or one face of a collection as a plain font program, which is what PdfPinata reads.
         var program = set.TryGetFontData(match.Typeface.FullName, out var stored) ? stored.ToArray() : file;
-        return (match.Typeface.ContentHash, XFontFace.FromBytes(program));
+        return (match.Typeface.ContentHash, new EmbeddedFace(XFontFace.FromBytes(program), GlyphCount(program)));
+    }
+
+    private static int GlyphCount(ReadOnlySpan<byte> program)
+    {
+        // The table directory: each entry is a tag, a checksum, an offset and a length.
+        for (var entry = program[12..]; ; entry = entry[16..])
+            if (entry.StartsWith("maxp"u8))
+                return BinaryPrimitives.ReadUInt16BigEndian(program[(BinaryPrimitives.ReadInt32BigEndian(entry[8..]) + 4)..]);
     }
 }
+
+/// <param name="Font">The font program as PdfPinata embeds it.</param>
+/// <param name="GlyphCount">How many glyphs it has. A damaged font can name one that it has not.</param>
+internal sealed record EmbeddedFace(XFontFace Font, int GlyphCount);

@@ -54,7 +54,7 @@ internal sealed class PdfRenderContext : RenderContext
 
     private readonly FontLibrary _fonts;
     private readonly Typefaces _typefaces = new();
-    private readonly Dictionary<string, XFontFace> _facesOfThisCall = [];
+    private readonly Dictionary<string, EmbeddedFace> _facesOfThisCall = [];
     // In the order they came: the caller's families, then those of the @font-face rules.
     private readonly List<string> _families = [];
     private readonly List<string> _missing = [];
@@ -259,7 +259,7 @@ internal sealed class PdfRenderContext : RenderContext
             _resources.CountPicture(1);
     }
 
-    public XFontFace FaceOf(Typeface typeface)
+    public EmbeddedFace FaceOf(Typeface typeface)
     {
         ThrowIfStopped();
         if (_fonts.TryGetFace(typeface, out var face) || _facesOfThisCall.TryGetValue(typeface.ContentHash, out face))
@@ -360,7 +360,7 @@ internal sealed class PdfRenderContext : RenderContext
     private string NameInFontSet(string family) => _fonts.UseSystemFonts ? family : "pdfpinata-html " + family;
 
     /// <summary>The engine finds the program of an installed font by name only, so the hash says whether it found the right one.</summary>
-    private XFontFace FaceOfTheMachine(Typeface typeface)
+    private EmbeddedFace FaceOfTheMachine(Typeface typeface)
     {
         ArgumentException? refusal = null;
         if (_typefaces.Set.TryGetFontData(typeface.FullName, out var program))

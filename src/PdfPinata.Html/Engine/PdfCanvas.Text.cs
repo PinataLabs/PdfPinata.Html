@@ -132,13 +132,22 @@ internal sealed partial class PdfCanvas
             clusters[fromTheEndOfTheText] = lowest = Math.Min(lowest, clusters[fromTheEndOfTheText]);
         }
 
+        var glyphCount = context.FaceOf(typeface).GlyphCount;
         var glyphs = new List<ShapedGlyph>(shaped.Count);
         for (var i = 0; i < shaped.Count; i++)
         {
             var glyph = shaped[i];
-            glyphs.Add(new ShapedGlyph((ushort)glyph.GlyphIndex, clusters[i],
-                typeface.GetAdvance((ushort)glyph.GlyphIndex) + glyph.XAdvanceDelta + spacing, glyph.XOffset, glyph.YOffset));
+            var advance = typeface.GetAdvance((ushort)glyph.GlyphIndex) + glyph.XAdvanceDelta + spacing;
+            if (glyph.GlyphIndex < glyphCount)
+                glyphs.Add(new ShapedGlyph((ushort)glyph.GlyphIndex, clusters[i], advance, glyph.XOffset, glyph.YOffset));
+            // As in a browser, a glyph that a damaged font names and does not have takes its space and shows nothing.
+            else if (glyphs.Count == 0)
+                x += advance * font.Size / unitsPerEm;
+            else
+                glyphs[^1] = new ShapedGlyph(glyphs[^1].GlyphId, glyphs[^1].Cluster, glyphs[^1].Advance + advance, glyphs[^1].OffsetX, glyphs[^1].OffsetY);
         }
+        if (glyphs.Count == 0)
+            return;
 
         var direction = settings.ReverseForDisplay ? XTextDirection.RightToLeft : XTextDirection.LeftToRight;
         Graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), TextBrush(color), ToXPoint(x, baseline));
@@ -151,7 +160,7 @@ internal sealed partial class PdfCanvas
         var typeface = font.Typeface!;
         var drawn = ToXFont(font);
         var fill = TextBrush(color);
-        foreach (var glyph in glyphs)
+        foreach (var glyph in glyphs.Where(glyph => glyph.GlyphIndex < context.FaceOf(typeface).GlyphCount))
         {
             var run = new ShapedRun([new ShapedGlyph((ushort)glyph.GlyphIndex, 0, typeface.GetAdvance((ushort)glyph.GlyphIndex))],
                 typeface.Metrics.UnitsPerEm);
@@ -174,6 +183,6 @@ internal sealed partial class PdfCanvas
             style |= XFontStyle.Bold;
         if ((font.SyntheticStyle & SyntheticStyle.Italic) != 0)
             style |= XFontStyle.Italic;
-        return new XFont(context.FaceOf(font.Typeface!), Number(font.Size), style);
+        return new XFont(context.FaceOf(font.Typeface!).Font, Number(font.Size), style);
     }
 }

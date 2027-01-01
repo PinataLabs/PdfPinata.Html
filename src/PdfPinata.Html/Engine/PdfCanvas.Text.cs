@@ -67,7 +67,7 @@ internal sealed partial class PdfCanvas
     {
         var metrics = font.Typeface!.Metrics;
         DrawRun(str, font, color, point.X, point.Y + font.Size * metrics.CellAscent / metrics.UnitsPerEm, letterSpacing,
-            features ?? ShapeSettings.Default);
+            features ?? ShapeSettings.Default, fontPalette);
     }
 
     /// <summary>
@@ -102,10 +102,11 @@ internal sealed partial class PdfCanvas
             BoxAlignment.End => rect.Y + rect.Height - descent,
             _ => rect.Y + ascent,
         };
-        DrawRun(str, font, color, x, baseline, letterSpacing: 0, ShapeSettings.Default);
+        DrawRun(str, font, color, x, baseline, letterSpacing: 0, ShapeSettings.Default, palette: null);
     }
 
-    private void DrawRun(string str, Font font, PaintColor color, double x, double baseline, double letterSpacing, ShapeSettings settings)
+    private void DrawRun(string str, Font font, PaintColor color, double x, double baseline, double letterSpacing, ShapeSettings settings,
+        FontPalette? palette)
     {
         // Text of no size cannot be seen, and its glyphs would be spaced by a part of nothing.
         if (str.Length == 0 || !(font.Size > 0))
@@ -135,7 +136,7 @@ internal sealed partial class PdfCanvas
             clusters[fromTheEndOfTheText] = lowest = Math.Min(lowest, clusters[fromTheEndOfTheText]);
         }
 
-        var glyphCount = context.FaceOf(typeface).GlyphCount;
+        var glyphCount = context.FacesOf(typeface).GlyphCount;
         var glyphs = new List<ShapedGlyph>(shaped.Count);
         for (var i = 0; i < shaped.Count; i++)
         {
@@ -153,7 +154,8 @@ internal sealed partial class PdfCanvas
             return;
 
         var direction = settings.ReverseForDisplay ? XTextDirection.RightToLeft : XTextDirection.LeftToRight;
-        Graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), TextBrush(color), ToXPoint(x, baseline));
+        if (!TryDrawInColour(str, font, glyphs, direction, color, x, baseline, palette))
+            Graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), TextBrush(color), ToXPoint(x, baseline));
     }
 
     public override void DrawGlyphs(IReadOnlyList<GlyphPlacement> glyphs, Font font, PaintColor color)
@@ -163,12 +165,13 @@ internal sealed partial class PdfCanvas
         var typeface = font.Typeface!;
         var drawn = ToXFont(font);
         var fill = TextBrush(color);
-        foreach (var glyph in glyphs.Where(glyph => glyph.GlyphIndex < context.FaceOf(typeface).GlyphCount))
+        foreach (var glyph in glyphs.Where(glyph => glyph.GlyphIndex < context.FacesOf(typeface).GlyphCount))
         {
-            var run = new ShapedRun([new ShapedGlyph((ushort)glyph.GlyphIndex, 0, typeface.GetAdvance((ushort)glyph.GlyphIndex))],
-                typeface.Metrics.UnitsPerEm);
+            ShapedGlyph[] only = [new((ushort)glyph.GlyphIndex, 0, typeface.GetAdvance((ushort)glyph.GlyphIndex))];
             // A glyph reached by its number alone stands for no character, and a run has to name one.
-            Graphics.DrawShapedRun(run, string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text, drawn, fill, ToXPoint(glyph.X, glyph.Y));
+            var text = string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text;
+            if (!TryDrawInColour(text, font, only, XTextDirection.LeftToRight, color, glyph.X, glyph.Y, palette: null))
+                Graphics.DrawShapedRun(new ShapedRun(only, typeface.Metrics.UnitsPerEm), text, drawn, fill, ToXPoint(glyph.X, glyph.Y));
         }
     }
 
@@ -179,13 +182,14 @@ internal sealed partial class PdfCanvas
     /// </summary>
     private XSolidBrush TextBrush(PaintColor color) => new(InvisibleText ? XColor.FromArgb(0, 0, 0, 0) : ToXColor(color));
 
-    private XFont ToXFont(Font font)
+    private XFont ToXFont(Font font, bool hidden = false)
     {
         var style = XFontStyle.Regular;
         if ((font.SyntheticStyle & SyntheticStyle.Bold) != 0)
             style |= XFontStyle.Bold;
         if ((font.SyntheticStyle & SyntheticStyle.Italic) != 0)
             style |= XFontStyle.Italic;
-        return new XFont(context.FaceOf(font.Typeface!).Font, Number(font.Size), style);
+        var faces = context.FacesOf(font.Typeface!);
+        return new XFont(hidden || InvisibleText ? faces.Hidden : faces.Shown, Number(font.Size), style);
     }
 }

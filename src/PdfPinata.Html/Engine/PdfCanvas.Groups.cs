@@ -16,7 +16,7 @@ internal sealed partial class PdfCanvas
             return null;
         var form = new XForm(document, new XSize(Math.Max(Number(width), 1), Math.Max(Number(height), 1)));
         // The engine reads the transform of a tile's canvas to place what it draws there against the page.
-        var canvas = new PdfCanvas(context, document, XGraphics.FromForm(form), width, height) { _transform = _transform };
+        var canvas = new PdfCanvas(context, document, XGraphics.FromForm(form), width, height) { _transform = _transform, _inGlyph = _inGlyph };
         return (canvas, new PdfTile(width, height, form));
     }
 

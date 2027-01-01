@@ -23,7 +23,8 @@ public sealed class HtmlRenderOptions
     /// <summary>
     /// The font files the HTML may use: TrueType, OpenType, WOFF or WOFF2, each as the bytes of the
     /// whole file. The HTML names a font by the family the file gives itself, and the weight and
-    /// style are matched as CSS matches them.
+    /// style are matched as CSS matches them. A variable font is drawn at its default weight and
+    /// width only, so give a file for each weight the HTML uses.
     /// </summary>
     public IList<ReadOnlyMemory<byte>> Fonts { get; } = [];
 }

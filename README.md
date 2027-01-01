@@ -36,6 +36,9 @@ document.Save("hello.pdf");
 - The HTML names a font by its family. Text whose family is not in `HtmlRenderOptions.Fonts` is drawn with a font of the machine.
 - The HTML can load images and fonts from `data:` URIs only. The renderer reads no file and makes no network request.
 - Gradients, dashed lines, opacity, masks, blend modes, and filters are not drawn yet.
+- A link in the HTML is drawn as text, and is not yet a link in the PDF.
+- A variable font is drawn at its default weight and width. Add a font file for each weight the HTML uses.
+- A call that fails or is cancelled leaves the document with the pages it had before.
 
 ## Build and test
 

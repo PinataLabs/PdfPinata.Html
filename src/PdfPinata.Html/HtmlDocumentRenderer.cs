@@ -2,6 +2,7 @@ using PdfPinata.Drawing;
 using PdfPinata.Html.Engine;
 using PdfPinata.Pdf;
 using PeachBrackets;
+using PeachPDF;
 
 namespace PdfPinata.Html;
 
@@ -51,15 +52,19 @@ public sealed class HtmlDocumentRenderer
     /// from another thread until the call completes.
     /// </param>
     /// <param name="cancellationToken">
-    /// Cancels the call before it adds a page. Once the first page is added the call runs to its
-    /// end, so a cancelled call leaves the document as it was.
+    /// Cancels the call. It is looked at between the steps of the work and before each page is drawn,
+    /// so a step that has begun runs to its end.
     /// </param>
+    /// <remarks>
+    /// A call that fails or is cancelled takes out the pages it added, so the document has the pages
+    /// it had before.
+    /// </remarks>
     /// <returns>How many pages were added.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="html"/> or <paramref name="document"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
     /// <exception cref="InvalidOperationException">
-    /// Some text needs a font of the machine whose program cannot be read, so it cannot be embedded.
-    /// The pages added before the text was reached stay in the document.
+    /// The HTML cannot be rendered. The message says why: for example, some text needs a font of the
+    /// machine that cannot be embedded, or the elements are nested too deeply.
     /// </exception>
     public async Task<HtmlRenderResult> RenderAsync(string html, PdfDocument document, CancellationToken cancellationToken = default)
     {
@@ -67,6 +72,22 @@ public sealed class HtmlDocumentRenderer
         ArgumentNullException.ThrowIfNull(document);
         cancellationToken.ThrowIfCancellationRequested();
 
+        try
+        {
+            return await AddPagesAsync(html, document, cancellationToken).ConfigureAwait(false);
+        }
+        catch (HtmlRenderException e)
+        {
+            // The engine wraps what went wrong once for each box around it, in a type no caller should see.
+            Exception cause = e;
+            while (cause is HtmlRenderException { InnerException: { } inner })
+                cause = inner;
+            throw new InvalidOperationException($"The HTML cannot be rendered. {cause.Message}", cause);
+        }
+    }
+
+    private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, CancellationToken cancellationToken)
+    {
         var context = await PdfRenderContext.CreateAsync(_fonts).ConfigureAwait(false);
         using var layout = await HtmlDocument.LoadAsync(html, context, new HtmlDocumentOptions
         {
@@ -81,16 +102,27 @@ public sealed class HtmlDocumentRenderer
 
         using (var measuring = PdfCanvas.ForMeasuring(context))
             await layout.LayoutAsync(measuring).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
 
-        foreach (var laidOut in layout.Pages)
+        var added = new List<PdfPage>();
+        try
         {
-            var page = document.AddPage();
-            page.Width = XUnit.FromPoint(laidOut.WidthPoints);
-            page.Height = XUnit.FromPoint(laidOut.HeightPoints);
-            using var canvas = new PdfCanvas(context, XGraphics.FromPdfPage(page), laidOut.WidthPoints, laidOut.HeightPoints);
-            await layout.PaintPageAsync(laidOut.Index, canvas).ConfigureAwait(false);
+            foreach (var laidOut in layout.Pages)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var page = document.AddPage();
+                added.Add(page);
+                page.Width = XUnit.FromPoint(laidOut.WidthPoints);
+                page.Height = XUnit.FromPoint(laidOut.HeightPoints);
+                using var canvas = new PdfCanvas(context, XGraphics.FromPdfPage(page), laidOut.WidthPoints, laidOut.HeightPoints);
+                await layout.PaintPageAsync(laidOut.Index, canvas).ConfigureAwait(false);
+            }
         }
-        return new HtmlRenderResult(layout.Pages.Count);
+        catch
+        {
+            foreach (var page in added)
+                document.Pages.Remove(page);
+            throw;
+        }
+        return new HtmlRenderResult(added.Count);
     }
 }

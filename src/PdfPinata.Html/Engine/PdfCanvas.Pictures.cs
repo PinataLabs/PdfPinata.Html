@@ -17,7 +17,11 @@ internal sealed partial class PdfCanvas
             : RasterSurfaceFactory.Create(context, PixelsPerPoint, layoutBounds, dpiOverride ?? context.RasterizationDpi, context.MaxRasterPixels,
                 TransformScale, _transform);
 
-    public override void DrawRaster(RasterSurface surface) => Place(PdfImage.From(surface), surface.LayoutRect);
+    public override void DrawRaster(RasterSurface surface)
+    {
+        using var picture = PdfImage.From(surface);
+        Place(picture, surface.LayoutRect);
+    }
 
     protected override void ApplyLayerEffects(RasterSurface surface, IReadOnlyList<LayerEffect> effects) => RasterLayerEffects.Apply(surface, effects);
 }

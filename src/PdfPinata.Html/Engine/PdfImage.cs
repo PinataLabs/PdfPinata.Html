@@ -17,7 +17,7 @@ internal sealed class PdfImage(int width, int height, byte[] bgra) : Image
 
     public override bool Interpolate { get; set; } = true;
 
-    public XImage XImage => _image ??= XImage.FromImageSource(new Pixels(width, height, bgra));
+    public XImage XImage => _image ??= XImage.FromImageSource(new Pixels(width, height, () => bgra));
 
     /// <summary>The engine draws an image from these when it paints one into a picture of an effect.</summary>
     public override PixelBuffer? GetPixels()
@@ -101,11 +101,13 @@ internal sealed class PdfImage(int width, int height, byte[] bgra) : Image
         }
     }
 
-    public override void Dispose()
-    {
-    }
+    /// <summary>
+    /// Lets go of the pixels. PdfPinata compresses them into the document when it draws the image, but
+    /// the document holds on to the image, and so to its pixels, for as long as it lives.
+    /// </summary>
+    public override void Dispose() => bgra = [];
 
-    private sealed class Pixels(int width, int height, byte[] bgra) : IImageSource
+    private sealed class Pixels(int width, int height, Func<byte[]> bgra) : IImageSource
     {
         public int Width => width;
 
@@ -118,6 +120,6 @@ internal sealed class PdfImage(int width, int height, byte[] bgra) : Image
 
         public void SaveAsJpeg(MemoryStream ms) => throw new NotSupportedException();
 
-        public PdfPixels GetPixels() => new(width, height, bgra);
+        public PdfPixels GetPixels() => new(width, height, bgra());
     }
 }

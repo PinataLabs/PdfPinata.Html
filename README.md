@@ -176,7 +176,7 @@ If you cloned without `--recurse-submodules`, run `git submodule update --init` 
 
 ## Web-platform-tests
 
-`src/PdfPinata.Html.Wpt` runs the print part of the [web-platform-tests](https://github.com/web-platform-tests/wpt) against the PDF. A test passes if its page looks like the page of its reference, pixel for pixel. CI runs every tenth test on a pull request, and all of them each Monday.
+`src/PdfPinata.Html.Wpt` runs the print part of the [web-platform-tests](https://github.com/web-platform-tests/wpt) against the PDF. A test passes if its page looks like the page of its reference, pixel for pixel. A colour may differ by one level of 256. CI runs every tenth test on a pull request, and all of them each Monday.
 
 ```sh
 dotnet build src/PdfPinata.Html.Wpt -c Release
@@ -186,12 +186,14 @@ dotnet run --project src/PdfPinata.Html.Wpt -c Release --no-build -- run
 
 - `fetch` gets the files of one commit into `artifacts/wpt`, which git ignores. `tests.json` names the commit and the directories.
 - `run` takes about three minutes with 8 processes. `run --every 10` is the part that a pull request runs.
-- `run` fails if a directory passes fewer tests than `record.json` says. It also fails if a directory passes over 2% fewer than the layout engine does when it draws the tests itself, and the record has no reason in `shortfall`.
+- `run` fails if a directory passes fewer tests than `record.json` says. It also fails if the record has a directory pass over 2% fewer than the layout engine does when it draws the tests itself, with no reason in `shortfall`, or if it has no count of the engine.
 - `STOPPED` means that the run is not complete: a test crashed, hung or used too much memory, or the files are not those of the commit. It is never a pass.
-- `raise` runs all the tests and writes the new passes to `record.json`. It refuses a lower count.
+- `raise` runs all the tests and writes the new passes to `record.json`. It refuses a lower count. To take a test out, delete its line from `record.json`, and say why in the pull request.
 - `run --only <part of a path> --pictures <folder>` runs a few tests and keeps their pages as PNG files.
 
-In the table that `run` prints, `engine` is what the engine passes when its own runner settings draw a screen, and `engine print` is what it passes when it draws the same pages as the package. A test in `no glyph` has a character that no font of the run has, and a test in `blank` shows nothing. Neither is a pass. There is no JavaScript, so a test in `needs script` is not run.
+A test gets its files through `HtmlRenderOptions.ResourceLoader`, from the fetched commit and from nowhere else. The runner adds one rule to each page, in a layer that every rule of the test overrides: `html { font-size: 16px }`. The tests count on that size, and the engine sets print in 11 points.
+
+In the table that `run` prints, `engine` is what the engine passes when it draws a screen itself, and `engine print` is what it passes when it draws the same pages as the package. Both get the fonts that the package gets: Liberation Sans and Ahem. A test in `blank` shows nothing. A test in `no glyph` draws the box for a missing glyph, so its pictures say nothing. Most have a character that no font of the run has. Some have a font of their own that the package does not read, and the `shortfall` of their directory says so. Neither is a pass, for the package or for the engine. There is no JavaScript, so a test in `needs script` is not run.
 
 Before you take a new version of the engine, run all the tests with it. Then run `raise`, `raise --with engine` and `raise --with engine-print`.
 

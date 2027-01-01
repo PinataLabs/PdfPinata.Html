@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="..\Shared\SampleDocument.props" />
+
+  <!--
+    Published trimmed, or as native code with -p:Native=true. The SDK's own property for that,
+    PublishAot, would reach PdfPinata from the command line, and its netstandard2.1 build refuses it.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>PdfPinata.Html.SmokeTests</RootNamespace>
+    <PublishTrimmed>true</PublishTrimmed>
+    <PublishAot Condition="'$(Native)' == 'true'">true</PublishAot>
+  </PropertyGroup>
+
+  <!-- A warning from any assembly fails the publish. There is none today, from the engine or from .NET either. -->
+  <PropertyGroup>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <ILLinkTreatWarningsAsErrors>true</ILLinkTreatWarningsAsErrors>
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

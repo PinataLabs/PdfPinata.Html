@@ -1,0 +1,15 @@
+<Project>
+
+  <PropertyGroup>
+    <TestAssets>$(MSBuildThisFileDirectory)..\..\..\external\PdfPinata\src\PdfPinata.Test\Assets\</TestAssets>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)SampleDocument.cs" Link="SampleDocument.cs" />
+    <EmbeddedResource Include="$(TestAssets)Fonts\LiberationSans-Regular.ttf" LogicalName="LiberationSans-Regular.ttf" />
+    <EmbeddedResource Include="$(TestAssets)Fonts\SourceCodePro-Regular.otf" LogicalName="SourceCodePro-Regular.otf" />
+    <EmbeddedResource Include="$(TestAssets)Imaging\frog-and-toad.imagesharp2-decoded-175-156-128.png" LogicalName="image.png" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\PdfPinata.Html\PdfPinata.Html.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -106,6 +106,21 @@ public class TrialDocumentTests
         Readers.Render(reader, theirs, Dpi)[0].At(x, y).Should().Be((255, 255, 255), "PeachPDF draws nothing there");
     }
 
+    /// <summary>This is why the picture is left out. When PeachPDF draws it in its box, this fails, and the picture can be compared like the rest.</summary>
+    [Test]
+    public async Task The_picture_that_PeachPdf_draws_away_from_its_box_is_in_its_box()
+    {
+        const int PixelsInAPoint = 4;
+        var (ours, theirs) = await RenderBothAsync(SustainabilityReport);
+        // The box is 190 points wide and ends at the right margin of 20 millimetres, so it starts 348.59 points across. The rows are in the dark half of the picture.
+        var (left, top, bottom) = (348 * PixelsInAPoint, 150 * PixelsInAPoint, 200 * PixelsInAPoint);
+
+        var page = Pdfium.Render(ours, 72 * PixelsInAPoint)[0];
+        page.HasInkIn(left, top, left + 2, bottom).Should().BeFalse("the box starts more than half a point after 348");
+        page.HasInkIn(left + 3, top, left + 4, bottom).Should().BeTrue("the picture starts where its box does");
+        Pdfium.Render(theirs, 72 * PixelsInAPoint)[0].HasInkIn(left, top, left + 2, bottom).Should().BeTrue("PeachPDF starts the picture at 348");
+    }
+
     [Test]
     [Arguments("04-credit-note")]
     [Arguments("06-investment-statement")]

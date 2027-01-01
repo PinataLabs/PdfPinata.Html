@@ -28,11 +28,27 @@ public partial class ReadingOrderTests
     [Test]
     [Arguments("Liberation Sans", "שלום (עולם) טוב")]
     [Arguments("Noto Sans Arabic", "السلام عالم")]
+    // The dots of ب and ي are glyphs of their own here.
+    [Arguments("Noto Sans Arabic", "مرحبا عليكم")]
     public async Task Text_written_from_the_right_reads_in_the_order_of_the_HTML(string family, string text)
     {
         var html = $"<style>body {{ font: 14pt '{family}'; margin: 0 }}</style><p dir='rtl'>{text}</p>";
 
         var pdf = await Renderers.RenderAsync(html);
+
+        Renderers.Words(pdf).Should().ContainSingle().Which.Should().Equal(Renderers.Words(text));
+    }
+
+    /// <summary>
+    /// The vowel sign i is drawn before the letter it follows, and an r that starts a syllable is
+    /// drawn after the rest of it.
+    /// </summary>
+    [Test]
+    [Arguments("किताब हिन्दी क्षत्रिय")]
+    [Arguments("स्थिति विद्यार्थी सर्वोच्च")]
+    public async Task Devanagari_reads_as_it_is_written(string text)
+    {
+        var pdf = await Renderers.RenderAsync($"<p style=\"font: 14pt 'Noto Sans Devanagari'\">{text}</p>");
 
         Renderers.Words(pdf).Should().ContainSingle().Which.Should().Equal(Renderers.Words(text));
     }

@@ -93,7 +93,7 @@ Encode every value that you put into HTML, as `WebUtility.HtmlEncode` does here.
 - **Links and outline.** A link is drawn as text and cannot be clicked. Headings make no bookmarks.
 - **Screen media.** `@media print` rules apply, and `@media screen` rules do not.
 - **JavaScript.** Scripts do not run.
-- **Arabic.** There is no support yet. A page can look right, but not all of its Arabic text copies or searches correctly. Of the other right-to-left scripts, only a line of Hebrew is tested. In all right-to-left text, a table with `border-collapse: collapse` loses the lines under its rows.
+- **Arabic and Devanagari.** They are not fully supported. The page looks right, but some words do not copy or search correctly. See difference 19 of [the comparison with a browser](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/browser-comparison.md#ours). Of the other right-to-left scripts, only a line of Hebrew is tested. In all right-to-left text, a table with `border-collapse: collapse` loses the lines under its rows.
 
 Some CSS comes out wrong. [Known faults](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/layout-faults.md) lists the worst of it and how to avoid it, and [the comparison with a browser](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/browser-comparison.md) has all that ten documents showed.
 

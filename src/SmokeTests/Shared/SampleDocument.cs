@@ -61,6 +61,32 @@ internal static class SampleDocument
         return pdf.ToArray();
     }
 
+    /// <summary>Where there is one thread, only the wait for the loader lets a timer fire.</summary>
+    public static async Task PassTimeLimitAsync()
+    {
+        var asked = false;
+        var options = new HtmlRenderOptions
+        {
+            TimeLimit = TimeSpan.FromSeconds(3),
+            ResourceLoader = async (_, cancellationToken) =>
+            {
+                asked = true;
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return HtmlResource.Missing;
+            },
+        };
+        options.Fonts.Add(Resource("LiberationSans-Regular.ttf"));
+        try
+        {
+            await new HtmlDocumentRenderer(options).RenderAsync("<img src='https://example.com/image.png'>", new PdfDocument());
+        }
+        catch (HtmlRenderLimitException e) when (asked && e.Limit == nameof(HtmlRenderOptions.TimeLimit))
+        {
+            return;
+        }
+        throw new InvalidOperationException("A call whose loader did not answer did not end with its time limit.");
+    }
+
     private static byte[] Resource(string name)
     {
         using var resource = typeof(SampleDocument).Assembly.GetManifestResourceStream(name)

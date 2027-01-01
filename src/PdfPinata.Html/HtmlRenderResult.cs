@@ -3,8 +3,11 @@ namespace PdfPinata.Html;
 /// <summary>What <see cref="HtmlDocumentRenderer.RenderAsync"/> did.</summary>
 public sealed class HtmlRenderResult
 {
-    internal HtmlRenderResult(int pageCount, IReadOnlyList<string> missingFontFamilies)
+    internal HtmlRenderResult(int pageCount, IReadOnlyList<string> missingFontFamilies, IReadOnlyList<string> refusedResources,
+        IReadOnlyList<string> missingResources)
     {
+        RefusedResources = refusedResources;
+        MissingResources = missingResources;
         PageCount = pageCount;
         MissingFontFamilies = missingFontFamilies;
     }
@@ -24,4 +27,21 @@ public sealed class HtmlRenderResult
     /// and can hold one of an <c>@page</c> rule that no page uses.
     /// </remarks>
     public IReadOnlyList<string> MissingFontFamilies { get; }
+
+    /// <summary>
+    /// The addresses the HTML refers to and may not have, each once: those the loader refused, or,
+    /// with no <see cref="HtmlRenderOptions.ResourceLoader"/>, all that are not <c>data:</c> URIs.
+    /// A relative address with nothing to resolve it against is listed by its path. An address
+    /// longer than 200 characters is cut off there.
+    /// </summary>
+    public IReadOnlyList<string> RefusedResources { get; }
+
+    /// <summary>
+    /// The addresses, as in <see cref="RefusedResources"/>, of what was not there: those the loader
+    /// did not have, a relative address where there is a loader and no
+    /// <see cref="HtmlRenderOptions.BaseAddress"/>, and an image that cannot be decoded. An image in
+    /// a <c>data:</c> URI of an SVG drawing has no address, and is listed as such. A font that cannot
+    /// be read is seen in <see cref="MissingFontFamilies"/>.
+    /// </summary>
+    public IReadOnlyList<string> MissingResources { get; }
 }

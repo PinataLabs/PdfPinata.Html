@@ -26,6 +26,7 @@ internal sealed partial class PdfCanvas
 
     public override void DrawRectangle(Brush brush, double x, double y, double width, double height)
     {
+        context.ThrowIfStopped();
         if (ToXBrush(brush) is { } fill)
         {
             graphics.DrawRectangle(fill, x, y, width, height);
@@ -44,6 +45,7 @@ internal sealed partial class PdfCanvas
 
     public override void DrawPath(Brush brush, GraphicsPath path)
     {
+        context.ThrowIfStopped();
         var area = ((PdfPath)path).ToXPath();
         if (ToXBrush(brush) is { } fill)
             graphics.DrawPath(fill, area);
@@ -100,6 +102,7 @@ internal sealed partial class PdfCanvas
 
     private void Place(Image image, Rect destRect)
     {
+        context.CountPlacing();
         switch (image)
         {
             case PdfTile tile:

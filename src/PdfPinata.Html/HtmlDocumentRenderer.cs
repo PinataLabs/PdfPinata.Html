@@ -16,7 +16,7 @@ namespace PdfPinata.Html;
 /// </para>
 /// <para>
 /// The HTML can use what it carries in <c>data:</c> URIs. Nothing is read from a file or from the
-/// network. The fonts of the machine are used only where
+/// network, except through the <see cref="HtmlRenderOptions.ResourceLoader"/> you give. The fonts of the machine are used only where
 /// <see cref="HtmlRenderOptions.UseSystemFonts"/> asks for them.
 /// </para>
 /// </remarks>
@@ -26,12 +26,16 @@ public sealed class HtmlDocumentRenderer
     private readonly XSize _pageSize;
     private readonly HtmlPageMargins _margins;
     private readonly double _effectResolution;
+    private readonly ResourceRules _resourceRules;
+    private readonly TimeSpan _timeLimit;
+    private readonly int _pageLimit;
 
     /// <summary>Makes a renderer.</summary>
     /// <param name="options">The page and fonts to render with, or <see langword="null"/> for the defaults.</param>
     /// <exception cref="ArgumentException">
-    /// The page size or the effect resolution is not positive, a margin is negative, the fallback
-    /// family is blank, or a font is not a font file that can be read. The message says which.
+    /// The page size, the effect resolution or a limit is not positive, a margin is negative, the
+    /// fallback family is blank, the base address is not absolute, or a font is not a font file that
+    /// can be read. The message says which.
     /// </exception>
     public HtmlDocumentRenderer(HtmlRenderOptions? options = null)
     {
@@ -47,6 +51,16 @@ public sealed class HtmlDocumentRenderer
             throw new ArgumentException("The effect resolution has to be positive.", nameof(options));
         if (options.FallbackFamily is { } fallback && string.IsNullOrWhiteSpace(fallback))
             throw new ArgumentException("The fallback family cannot be blank.", nameof(options));
+        if (options.BaseAddress is { IsAbsoluteUri: false })
+            throw new ArgumentException("The base address has to be absolute.", nameof(options));
+        _resourceRules = new ResourceRules(options.ResourceLoader, options.BaseAddress, options.ImagePixelLimit, options.TotalImagePixelLimit);
+        _timeLimit = options.TimeLimit;
+        _pageLimit = options.PageLimit;
+        // A timer takes no more than this, which is 49 days.
+        if (_timeLimit != Timeout.InfiniteTimeSpan && (_timeLimit <= TimeSpan.Zero || _timeLimit.TotalMilliseconds >= uint.MaxValue - 1))
+            throw new ArgumentException("The time limit has to be positive and less than 49 days, or Timeout.InfiniteTimeSpan.", nameof(options));
+        if (_pageLimit <= 0 || options.ImagePixelLimit <= 0 || options.TotalImagePixelLimit <= 0)
+            throw new ArgumentException("A limit has to be positive.", nameof(options));
         _fonts = FontLibrary.Read(options.Fonts, options.UseSystemFonts, options.FallbackFamily);
     }
 
@@ -59,16 +73,32 @@ public sealed class HtmlDocumentRenderer
     /// from another thread until the call completes.
     /// </param>
     /// <param name="cancellationToken">
-    /// Cancels the call. It is looked at between the steps of the work and before each page is drawn,
-    /// so a step that has begun runs to its end.
+    /// Cancels the call, which ends as it does when it passes its time limit.
     /// </param>
     /// <remarks>
+    /// <para>
     /// A call that fails or is cancelled takes out the pages it added, so the document has the pages
     /// it had before.
+    /// </para>
+    /// <para>
+    /// The work is done on a thread of its own. A call that is cancelled or passes
+    /// <see cref="HtmlRenderOptions.TimeLimit"/> ends at once, but the layout engine cannot be
+    /// interrupted: the thread can work on in the background, without the document, until the engine
+    /// next asks for text, an image or a resource. So that this is safe, the pages are first drawn
+    /// where your document cannot be reached. Then they are drawn on your document, and a call that
+    /// is stopped meanwhile ends when the engine next asks for something. With
+    /// <see cref="Timeout.InfiniteTimeSpan"/> and no token, the pages are drawn once.
+    /// </para>
+    /// <para>
+    /// In a browser there is one thread. The call works on it, draws the pages once, and ends at a
+    /// limit only when the engine next asks for something, which can be seconds late. The stack is the
+    /// browser's own, and deeply nested HTML can overflow it.
+    /// </para>
     /// </remarks>
-    /// <returns>How many pages were added, and which font families were missing.</returns>
+    /// <returns>How many pages were added, and which fonts and resources the HTML did not get.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="html"/> or <paramref name="document"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
+    /// <exception cref="HtmlRenderLimitException">The HTML passed a limit of the options. The exception names it.</exception>
     /// <exception cref="InvalidOperationException">
     /// The HTML cannot be rendered. The message says why: for example, there is no font at all, which
     /// fails even where the HTML has no text, some text needs a font of the machine that cannot be embedded, or the elements are nested
@@ -82,7 +112,8 @@ public sealed class HtmlDocumentRenderer
 
         try
         {
-            return await AddPagesAsync(html, document, cancellationToken).ConfigureAwait(false);
+            var run = new RenderRun(_timeLimit, cancellationToken);
+            return await run.StartAsync(() => AddPagesAsync(html, document, run)).ConfigureAwait(false);
         }
         catch (HtmlRenderException e)
         {
@@ -94,9 +125,27 @@ public sealed class HtmlDocumentRenderer
         }
     }
 
-    private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, CancellationToken cancellationToken)
+    private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, RenderRun run)
     {
-        var context = await PdfRenderContext.CreateAsync(_fonts, html).ConfigureAwait(false);
+        var nesting = new NestingGuard();
+        var resources = new DocumentResources(_resourceRules, nesting, run);
+        nesting.CheckHtml(html, resources.BaseAddress);
+        try
+        {
+            return await AddPagesAsync(html, document, run, resources).ConfigureAwait(false);
+        }
+        catch
+        {
+            // What the engine made of it is not what went wrong.
+            resources.ThrowIfFailed();
+            throw;
+        }
+    }
+
+    private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, RenderRun run, DocumentResources resources)
+    {
+        resources.ThrowIfFailed();
+        var context = await PdfRenderContext.CreateAsync(_fonts, html, resources).ConfigureAwait(false);
         context.RasterizationDpi = _effectResolution;
         using var layout = await HtmlDocument.LoadAsync(html, context, new HtmlDocumentOptions
         {
@@ -108,19 +157,40 @@ public sealed class HtmlDocumentRenderer
             MarginLeftPoints = _margins.Left.Point,
             UserStyleSheet = PdfRenderContext.UserStyleSheet,
         }).ConfigureAwait(false);
-        cancellationToken.ThrowIfCancellationRequested();
+        resources.ThrowIfFailed();
         context.CheckFallback();
         context.NoteMarginBoxFamilies();
 
         using (var measuring = PdfCanvas.ForMeasuring(context))
             await layout.LayoutAsync(measuring).ConfigureAwait(false);
+        resources.ThrowIfFailed();
+        if (layout.Pages.Count > _pageLimit)
+            throw new HtmlRenderLimitException(nameof(HtmlRenderOptions.PageLimit),
+                $"The HTML cannot be rendered. Its {layout.Pages.Count} pages pass the PageLimit of {_pageLimit}.");
 
+        context.MaxRasterPixels = Math.Min(context.MaxRasterPixels, resources.LargestPicture);
+        var rehearsed = TimeSpan.Zero;
+        if (run.CanBeLeftBehind)
+        {
+            var started = TimeProvider.System.GetTimestamp();
+            await DrawPagesAsync(layout, context, resources, new PdfDocument()).ConfigureAwait(false);
+            resources.ThrowIfFailed();
+            rehearsed = TimeProvider.System.GetElapsedTime(started);
+        }
+        run.TakeDocument(rehearsed);
+        await DrawPagesAsync(layout, context, resources, document).ConfigureAwait(false);
+        return new HtmlRenderResult(layout.Pages.Count, context.MissingFamilies, resources.Refused, resources.Missing);
+    }
+
+    private static async Task DrawPagesAsync(HtmlDocument layout, PdfRenderContext context, DocumentResources resources, PdfDocument document)
+    {
+        resources.StartDrawing();
         var added = new List<PdfPage>();
         try
         {
             foreach (var laidOut in layout.Pages)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                resources.ThrowIfFailed();
                 var page = document.AddPage();
                 added.Add(page);
                 page.Width = XUnit.FromPoint(laidOut.WidthPoints);
@@ -135,6 +205,5 @@ public sealed class HtmlDocumentRenderer
                 document.Pages.Remove(page);
             throw;
         }
-        return new HtmlRenderResult(added.Count, context.MissingFamilies);
     }
 }

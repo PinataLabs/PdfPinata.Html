@@ -75,6 +75,27 @@ public class RepeatingGradientTests
     }
 
     [Test]
+    [Arguments("red 40%, blue 0")]
+    [Arguments("red 40%, blue 40% 70%, blue 0")]
+    [Arguments("from 0deg, red 0 40%, blue 0")]
+    public async Task The_first_colour_of_a_pie_chart_starts_at_the_top(string stops)
+    {
+        var page = await PageAsync(Readers.Pdfium, Box($"background: conic-gradient({stops})"));
+
+        page.At(110, 50).ShouldBeNear((255, 0, 0), "the first colour goes from the top to 144 degrees");
+        page.At(70, 50).ShouldBeNear((0, 0, 255), "the last colour goes on to the top");
+    }
+
+    [Test]
+    public async Task A_pie_chart_that_starts_elsewhere_keeps_its_last_colour_up_to_there()
+    {
+        var page = await PageAsync(Readers.Pdfium, Box("background: conic-gradient(from 90deg, red 0 25%, blue 0)"));
+
+        page.At(110, 50).ShouldBeNear((0, 0, 255), "the first colour starts at the right");
+        page.At(110, 80).ShouldBeNear((255, 0, 0), "the first colour goes from the right to the bottom");
+    }
+
+    [Test]
     public async Task A_conic_gradient_that_starts_elsewhere_ends_there_and_not_at_the_top()
     {
         var hard = await PageAsync(Readers.Pdfium, Box("background: repeating-conic-gradient(from 45deg, #f00 0 20deg, #00f 20deg 50deg)"));

@@ -99,7 +99,7 @@ internal sealed partial class PdfCanvas
         using (picture)
         {
             if (repeat is null)
-                picture.Graphics.DrawRectangle(brush, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+                picture.Graphics.DrawRectangle(FromTheTop(conic), bounds.X, bounds.Y, bounds.Width, bounds.Height);
             else
                 PaintRepeating(picture.Surface, conic, repeat);
             Graphics.Save();
@@ -107,6 +107,18 @@ internal sealed partial class PdfCanvas
             DrawRaster(picture.Surface);
             Graphics.Restore();
         }
+    }
+
+    /// <summary>
+    /// A conic gradient with its first colour from the top on, where the engine would paint the last one.
+    /// If its first two stops are at one place, the first is seen only before it, so the turn starts
+    /// earlier. Otherwise the turn can start at the first stop, and the brush does not say.
+    /// </summary>
+    private static ConicGradientBrush FromTheTop(ConicGradientBrush conic)
+    {
+        if (conic.Stops is not [{ Position: > 0 } first, var second, ..] || second.Position != first.Position || conic.Stops[^1].Position > Math.Tau)
+            return conic;
+        return new ConicGradientBrush(conic.Center, conic.OuterRadius, [first with { Position = 0 }, .. conic.Stops], [0, .. conic.AnglesRadians]);
     }
 
     /// <summary>

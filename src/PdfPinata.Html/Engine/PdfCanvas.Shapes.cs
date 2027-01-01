@@ -115,16 +115,12 @@ internal sealed partial class PdfCanvas
         }
     }
 
-    /// <summary>
-    /// Null for a paint PdfPinata has no brush for: a conic gradient, which <see cref="FillWithPicture"/>
-    /// draws, and a tile or a hatch, which are not drawn yet.
-    /// </summary>
     private static XBrush? ToXBrush(Brush brush) => brush switch
     {
         SolidBrush solid => new XSolidBrush(ToXColor(solid.PaintColor)),
         LinearGradientBrush { Stops.Count: > 0 } linear => ToXBrush(linear),
         RadialGradientBrush { Stops.Count: > 0, RadiusX: > 0, RadiusY: > 0 } radial => ToXBrush(radial),
-        // CSS: an ending shape of no size is all beyond its edge, so it is the colour of the last stop.
+        // CSS gives a shape of no size a very small one instead, which leaves the last colour everywhere but at the middle.
         RadialGradientBrush { Stops: [.., var last] } => new XSolidBrush(ToXColor(last.PaintColor)),
         _ => null,
     };
@@ -233,8 +229,8 @@ internal sealed partial class PdfCanvas
     }
 
     /// <summary>
-    /// Gives each dash and gap of no length the length of a dot, out of the one after it, so that the
-    /// pattern stays as long and the dots stay where they were asked for.
+    /// Gives each dash and gap of no length the length of a dot. The one after it gives up as much, so
+    /// that the dots stay where they were asked for.
     /// </summary>
     private static double[] WithDots(double[] pattern)
     {

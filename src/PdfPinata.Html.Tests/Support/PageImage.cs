@@ -10,7 +10,6 @@ internal sealed record PageImage(int Width, int Height, byte[] Rgb)
         return (Rgb[i], Rgb[i + 1], Rgb[i + 2]);
     }
 
-    /// <summary>The page with a rectangle of it made white.</summary>
     public PageImage Without(int left, int top, int right, int bottom)
     {
         var rgb = (byte[])Rgb.Clone();

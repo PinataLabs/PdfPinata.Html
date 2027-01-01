@@ -181,7 +181,6 @@ public class VectorEffectTests
         page.At(90, 65).ShouldBeNear((0, 0, 255), "the nearest side is no distance from the middle, so all of the box is beyond the circle");
     }
 
-    /// <summary>The filter lays a yellow box 100 points by 40 over a copy of it, or a cyan flood, 30 points to the right.</summary>
     [Test]
     [Arguments(Readers.Pdfium, """<feFlood flood-color="#0ff" result="b"/><feBlend in="SourceGraphic" in2="b" mode="multiply"/>""", "0,255,0", "0,255,0", "0,255,255")]
     [Arguments(Readers.Ghostscript, """<feFlood flood-color="#0ff" result="b"/><feBlend in="SourceGraphic" in2="b" mode="multiply"/>""", "0,255,0", "0,255,0", "0,255,255")]
@@ -207,10 +206,6 @@ public class VectorEffectTests
         static (int, int, int) Colour(string text) => text.Split(',').Select(int.Parse).ToArray() is [var red, var green, var blue] ? (red, green, blue) : default;
     }
 
-    /// <summary>
-    /// The box is half clear red in an invert, in a mask that hides nothing, in a move of 20 points
-    /// across and 10 down. Painted twice, it would be darker than half clear.
-    /// </summary>
     [Test]
     [Arguments(Readers.Pdfium)]
     [Arguments(Readers.Ghostscript)]

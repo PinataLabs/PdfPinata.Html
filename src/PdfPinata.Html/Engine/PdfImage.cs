@@ -36,7 +36,6 @@ internal sealed class PdfImage(int width, int height, byte[] bgra) : Image
         static byte Premultiplied(byte channel, byte alpha) => (byte)((channel * alpha + 127) / 255);
     }
 
-    /// <summary>The picture the engine painted of an effect, whose pixels are premultiplied.</summary>
     public static PdfImage From(RasterSurface surface)
     {
         var premultipliedRgba = surface.Pixels;

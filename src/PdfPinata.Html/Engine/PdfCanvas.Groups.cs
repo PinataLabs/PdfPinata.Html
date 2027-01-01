@@ -41,7 +41,7 @@ internal sealed partial class PdfCanvas
             return;
         }
 
-        // A mask cannot be turned round. So a second mask is light where the first is clear and dark where it is opaque.
+        // PdfPinata has no way to invert a mask.
         var bounds = ToXRect(destRect);
         XSoftMask inverse;
         using (graphics.BeginSoftMask(bounds, XSoftMaskKind.Luminosity, out inverse))

@@ -99,8 +99,7 @@ public class PictureEffectTests
 
     /// <summary>
     /// A reader that enlarges a picture smooths it, which mixes each pixel's colour with those beside
-    /// it. The clear pixels round a shape were black, and showed as a dark line round it: 150 of 255
-    /// in Ghostscript and 187 in PDFium, against the 237 of this box.
+    /// it. Where the clear pixels round a shape are black, that draws a dark line round it.
     /// </summary>
     [Test]
     [Arguments(Readers.Pdfium)]

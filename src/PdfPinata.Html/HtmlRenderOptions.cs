@@ -52,7 +52,8 @@ public sealed class HtmlRenderOptions
     /// The resolution, in pixels per inch, of the pictures that stand in for what a PDF cannot
     /// draw as shapes: a blur, as in a soft shadow, a filter that mixes colours, and a conic
     /// gradient. 150 by default. A higher value makes those sharper and the file larger. A picture
-    /// that would have more than 64 million pixels is made at a lower resolution.
+    /// that would have more than 64 million pixels, or more than 16,384 along a side, is made at a
+    /// lower resolution.
     /// </summary>
     public double EffectResolution { get; init; } = 150;
 }

@@ -56,7 +56,7 @@ What else to know:
 
 - A colour glyph is not made bold or italic where the font has no such face.
 - A `text-shadow` of a colour glyph has the colours of the glyph. In a browser it has the colour of the shadow.
-- The font itself is not embedded for the glyphs that are drawn, only a small stand-in that carries their characters. Each different colour glyph adds what it takes to draw it: a few kilobytes for a picture or for a glyph of Noto Color Emoji, and up to 60 kB for one of Segoe UI Emoji, which has many gradients. A glyph that is used again adds very little.
+- The font itself is not embedded for the glyphs that are drawn, only a small stand-in that carries their characters. Each different colour glyph adds what it takes to draw it: a few kilobytes for a picture or for a glyph of Noto Color Emoji, and about 60 kB for one of Segoe UI Emoji, which has many gradients. So a page with 175 different emoji of Segoe UI Emoji makes a file of 10 MB. A glyph that is used again at the same size and in the same colour adds very little.
 - A glyph with a very large number of layers or paints gives an `InvalidOperationException`, and so does a call whose colour glyphs are too much to draw together. A hostile font can reach this, and no emoji font that we tried comes near it.
 
 ## Images, style sheets and fonts that the HTML refers to

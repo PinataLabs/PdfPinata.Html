@@ -15,9 +15,7 @@
   <ItemGroup>
     <PackageReference Include="AwesomeAssertions" Version="9.6.0" />
     <PackageReference Include="TUnit.Engine" Version="1.84.0" />
-    <!-- The PDF writer the engine ships with. The trial documents are compared with its pages. -->
     <PackageReference Include="PeachPDF" Version="$(PeachEngineVersion)" />
-    <!-- PDFium, which draws the pages that are compared and reads their text back. One package for each system the tests run on. -->
     <PackageReference Include="bblanchon.PDFium.Linux" Version="162.0.8244" />
     <PackageReference Include="bblanchon.PDFium.macOS" Version="162.0.8244" />
     <PackageReference Include="bblanchon.PDFium.Win32" Version="162.0.8244" />
@@ -29,7 +27,6 @@
 
   <ItemGroup>
     <None Update="Documents\*.html" CopyToOutputDirectory="PreserveNewest" />
-    <!-- PdfPinata's own test fonts, so that no test draws with a font of the machine. -->
     <None Include="..\..\external\PdfPinata\src\PdfPinata.Test\Assets\Fonts\*.ttf;..\..\external\PdfPinata\src\PdfPinata.Test\Assets\Fonts\*.otf"
           Link="Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

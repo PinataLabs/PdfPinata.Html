@@ -7,7 +7,6 @@ using PdfPixels = PinataLayout.DocumentObjectModel.Shapes.PixelBuffer;
 
 namespace PdfPinata.Html.Engine;
 
-/// <summary>A decoded image of the document, which becomes one image of the PDF the first time it is drawn.</summary>
 internal sealed class PdfImage(int width, int height, byte[] bgra) : Image
 {
     private XImage? _image;

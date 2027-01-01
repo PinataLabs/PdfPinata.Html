@@ -6,10 +6,6 @@ using PeachDrawing.Text.Shaping;
 
 namespace PdfPinata.Html.Engine;
 
-/// <content>
-/// Text is measured and shaped by the engine's own routines, so that layout and drawing agree, and
-/// written as the glyphs it chose.
-/// </content>
 internal sealed partial class PdfCanvas
 {
     public override Size MeasureString(string str, Font font, ShapeSettings? features = null) =>

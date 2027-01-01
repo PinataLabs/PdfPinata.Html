@@ -4,12 +4,10 @@ using System.Text;
 
 namespace PdfPinata.Html.Tests.Support;
 
-/// <summary>Ghostscript, run as a program. It has to be installed: a machine without it fails the tests that need it.</summary>
 internal static class Ghostscript
 {
     private static readonly string Program = OperatingSystem.IsWindows() ? "gswin64c" : "gs";
 
-    /// <summary>Draws every page at the given resolution, with text and shapes smoothed.</summary>
     public static IReadOnlyList<PageImage> Render(byte[] pdf, int dpi)
     {
         var folder = Directory.CreateTempSubdirectory("pdfpinata-html-gs-").FullName;

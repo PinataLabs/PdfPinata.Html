@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace PdfPinata.Html.Tests.Support;
 
-/// <summary>PDFium, through the few functions of its C interface these tests need.</summary>
 internal static unsafe partial class Pdfium
 {
     private const string Library = "pdfium";
@@ -14,7 +13,6 @@ internal static unsafe partial class Pdfium
 
     public static int PageCount(byte[] pdf) => Open(pdf, FPDF_GetPageCount);
 
-    /// <summary>Draws every page at the given resolution, on white.</summary>
     public static IReadOnlyList<PageImage> Render(byte[] pdf, double dpi) => Open(pdf, document =>
     {
         var pages = new List<PageImage>();
@@ -43,7 +41,6 @@ internal static unsafe partial class Pdfium
         return pages;
     });
 
-    /// <summary>The text of each page, in the order PDFium reads it.</summary>
     public static IReadOnlyList<string> Text(byte[] pdf) => Open(pdf, document =>
     {
         var pages = new List<string>();

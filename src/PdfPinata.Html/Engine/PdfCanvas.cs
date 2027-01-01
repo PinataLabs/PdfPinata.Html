@@ -4,20 +4,12 @@ using PeachDrawing.Core;
 
 namespace PdfPinata.Html.Engine;
 
-/// <summary>
-/// The engine's paint surface, written as PdfPinata drawing on one page. One layout unit is one
-/// point.
-/// </summary>
 internal sealed partial class PdfCanvas(PdfRenderContext context, XGraphics graphics, double width, double height)
     : Canvas(context, new Rect(0, 0, width, height))
 {
     private readonly Stack<Matrix3x2> _outerTransforms = [];
     private Matrix3x2 _transform = Matrix3x2.Identity;
 
-    /// <summary>
-    /// A canvas for the engine to lay a document out against, before there is a page. It measures as
-    /// a page canvas does, and what is drawn on it goes nowhere.
-    /// </summary>
     public static PdfCanvas ForMeasuring(PdfRenderContext context) =>
         new(context, XGraphics.CreateMeasureContext(new XSize(1, 1), XGraphicsUnit.Point, XPageDirection.Downwards), 1, 1);
 
@@ -55,9 +47,7 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, XGraphics grap
     public override void PopClip()
     {
         graphics.Restore();
-        // The engine pops once more than it pushed when it suspends clipping, and the page's own clip stays.
-        if (_clipStack.Count > 1)
-            _clipStack.Pop();
+        _clipStack.Pop();
     }
 
     public override void PushTransform(Matrix3x2 matrix)

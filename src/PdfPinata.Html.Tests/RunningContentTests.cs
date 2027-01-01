@@ -6,7 +6,6 @@ namespace PdfPinata.Html.Tests;
 
 public class RunningContentTests
 {
-    /// <summary>Three chapters, each on a page of its own, 300 points square with a band of 50 points above and below the text.</summary>
     private const string Chapters = """
         <style>
           @page {

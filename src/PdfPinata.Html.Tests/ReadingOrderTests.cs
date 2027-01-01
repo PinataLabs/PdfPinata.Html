@@ -25,10 +25,6 @@ public partial class ReadingOrderTests
         Renderers.Words(pdf).Should().ContainSingle().Which.Should().Equal(WordsOf(html));
     }
 
-    /// <summary>
-    /// A line written from the right is drawn from the left, each word turned round and its brackets
-    /// mirrored. A reader turns it back, and has to find the letters and brackets of the HTML.
-    /// </summary>
     [Test]
     [Arguments("Liberation Sans", "שלום (עולם) טוב")]
     [Arguments("Noto Sans Arabic", "السلام عالم")]

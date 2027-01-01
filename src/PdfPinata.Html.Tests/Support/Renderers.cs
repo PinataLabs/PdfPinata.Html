@@ -4,13 +4,11 @@ using PeachPDF;
 
 namespace PdfPinata.Html.Tests.Support;
 
-/// <summary>The two ways these tests turn HTML into a PDF file: this library, and PeachPDF as the page to compare with.</summary>
 internal static class Renderers
 {
     private const double A4Width = 595.28, A4Height = 841.89;
     private const int Margin = 40;
 
-    /// <summary>PdfPinata's test fonts: Liberation Sans in four styles, Noto Sans Arabic and Devanagari, and Source Code Pro.</summary>
     public static IReadOnlyList<byte[]> Fonts { get; } = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Fonts"))
         .Where(file => !Path.GetFileName(file).StartsWith("Vertical", StringComparison.Ordinal))
         .Order(StringComparer.Ordinal).Select(File.ReadAllBytes).ToArray();
@@ -25,7 +23,6 @@ internal static class Renderers
 
     public static HtmlDocumentRenderer Renderer { get; } = new(Options());
 
-    /// <summary>The words of each page, in the order the page draws them.</summary>
     public static IReadOnlyList<string[]> Words(byte[] pdf) => Pdfium.Text(pdf).Select(Words).ToArray();
 
     public static string[] Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

@@ -6,7 +6,6 @@ namespace PdfPinata.Html.Tests;
 
 public class ConcurrencyTests
 {
-    /// <summary>One renderer, many calls at once: each gives the pages it gives when it runs alone.</summary>
     [Test]
     public async Task Calls_that_run_at_the_same_time_give_what_they_give_alone()
     {

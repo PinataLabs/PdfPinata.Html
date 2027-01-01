@@ -6,10 +6,6 @@ using TUnit.Core;
 
 namespace PdfPinata.Html.Tests;
 
-/// <summary>
-/// The engine can be replaced only while no caller can name one of its types, so nothing a caller
-/// sees of this library may be a PeachBrackets or PeachDrawing type.
-/// </summary>
 public class PublicApiTests
 {
     [Test]
@@ -51,7 +47,6 @@ public class PublicApiTests
         EngineTypeLeaks.Of([typeof(Leaks.OnlyInside), typeof(Leaks.Hidden)]).Should().BeEmpty();
     }
 
-    /// <summary>One type for each place an engine type can show, and two where it cannot be seen.</summary>
 #pragma warning disable CS0067, CS0649, CA1822
     public static class Leaks
     {

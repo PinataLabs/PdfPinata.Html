@@ -28,7 +28,6 @@ internal sealed class PdfRenderContext : SvgRenderContext
     public override string GetCssMediaType(IEnumerable<string> mediaTypesAvailable) =>
         mediaTypesAvailable.Contains("print") ? "print" : "all";
 
-    /// <summary>Serves what the document carries in a <c>data:</c> URI. Nothing is read from a file or the network.</summary>
     public override ValueTask<RNetworkResponse?> GetResourceStream(Uri uri) =>
         uri is { IsAbsoluteUri: true, Scheme: "data" }
             ? HostResourceLoader.LoadAsync(uri, allowNetwork: false, allowLocalFiles: false)
@@ -59,7 +58,6 @@ internal sealed class PdfRenderContext : SvgRenderContext
         return await base.AddFontFromStream(fontFamilyName, new MemoryStream(file), format, descriptors, unicodeRanges).ConfigureAwait(false);
     }
 
-    /// <exception cref="InvalidOperationException">The font cannot be embedded.</exception>
     public XFontFace FaceOf(Typeface typeface)
     {
         if (_fonts.TryGetFace(typeface, out var face) || _facesOfThisCall.TryGetValue(typeface.ContentHash, out face))

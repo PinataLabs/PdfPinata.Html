@@ -1,9 +1,7 @@
 namespace PdfPinata.Html.Tests.Support;
 
-/// <summary>One page drawn as pixels: three bytes a pixel, red, green and blue, row by row from the top.</summary>
 internal sealed record PageImage(int Width, int Height, byte[] Rgb)
 {
-    /// <summary>How far apart two channel values have to be before the eye tells the pixels apart.</summary>
     private const int VisibleDifference = 32;
 
     public (byte R, byte G, byte B) At(int x, int y)
@@ -12,7 +10,6 @@ internal sealed record PageImage(int Width, int Height, byte[] Rgb)
         return (Rgb[i], Rgb[i + 1], Rgb[i + 2]);
     }
 
-    /// <summary>The share of this page's pixels, in percent, that differ visibly from the other page's.</summary>
     public double PercentDifferentFrom(PageImage other)
     {
         if ((Width, Height) != (other.Width, other.Height))
@@ -25,7 +22,6 @@ internal sealed record PageImage(int Width, int Height, byte[] Rgb)
         return 100.0 * different / (Width * Height);
     }
 
-    /// <summary>The smallest rectangle that holds every pixel of a colour, within a tolerance for the smoothed edge.</summary>
     public (int Left, int Top, int Right, int Bottom)? BoundsOf((byte R, byte G, byte B) colour)
     {
         (int Left, int Top, int Right, int Bottom)? bounds = null;
@@ -42,7 +38,6 @@ internal sealed record PageImage(int Width, int Height, byte[] Rgb)
         return bounds;
     }
 
-    /// <summary>Whether anything is drawn in a rectangle of the page, which is white where nothing is.</summary>
     public bool HasInkIn(int left, int top, int right, int bottom)
     {
         for (var y = top; y < bottom; y++)
@@ -50,13 +45,5 @@ internal sealed record PageImage(int Width, int Height, byte[] Rgb)
                 if (At(x, y) is not (> 255 - VisibleDifference, > 255 - VisibleDifference, > 255 - VisibleDifference))
                     return true;
         return false;
-    }
-
-    /// <summary>Writes the page as a binary PPM file, which any image viewer opens.</summary>
-    public void Save(string path)
-    {
-        using var file = File.Create(path);
-        file.Write(System.Text.Encoding.ASCII.GetBytes($"P6\n{Width} {Height}\n255\n"));
-        file.Write(Rgb);
     }
 }

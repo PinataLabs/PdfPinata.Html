@@ -6,10 +6,6 @@ using TUnit.Core;
 
 namespace PdfPinata.Html.Tests;
 
-/// <summary>
-/// Where the page's content may go, read off a red block taller than a page: on the first page it
-/// fills the space between the margins. The pages are drawn at 72 dpi, so a pixel is a point.
-/// </summary>
 public class PageGeometryTests
 {
     private static readonly XSize OptionsSize = new(300, 400);
@@ -56,7 +52,6 @@ public class PageGeometryTests
     {
         var page = await FirstPageAsync("", new HtmlRenderOptions());
 
-        // A4 is 595.28 points by 841.89, so the right and bottom edges of the content fall inside a pixel.
         page.Size.Should().Be((595, 842));
         var (left, top, right, bottom) = page.Content!.Value;
         (left, top).Should().Be((20, 20));

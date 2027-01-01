@@ -38,7 +38,6 @@ public class FailedCallTests
         document.Pages.Cast<PdfPage>().Should().ContainSingle().Which.Should().BeSameAs(cover);
     }
 
-    /// <summary>The engine has an exception type of its own, which no caller should have to name.</summary>
     [Test]
     public async Task HTML_the_engine_refuses_fails_with_an_exception_that_says_why()
     {

@@ -34,7 +34,6 @@ public class ExistingDocumentTests
             new[] { new[] { "cover" }, ["first", "added"], ["second", "added"] }, options => options.WithStrictOrdering());
     }
 
-    /// <summary>A document that is rendered into twice holds each font once, not once for each call.</summary>
     [Test]
     public async Task Two_calls_into_one_document_embed_a_font_once()
     {

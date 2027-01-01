@@ -2,10 +2,6 @@ using System.Reflection;
 
 namespace PdfPinata.Html.Tests.Support;
 
-/// <summary>
-/// Finds every place where a type of the engine shows in what a caller of an assembly can see. A
-/// caller can see a public type, a public or protected member of one, and whatever those name.
-/// </summary>
 internal static class EngineTypeLeaks
 {
     private const BindingFlags Declared = BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
@@ -91,7 +87,6 @@ internal static class EngineTypeLeaks
         return found;
     }
 
-    /// <summary>A type and the types it is made of: what an array holds, what a generic type is closed over, what a function pointer takes.</summary>
     private static IEnumerable<Type> EngineTypesIn(Type? type)
     {
         if (type is null || type.IsGenericParameter)
@@ -116,7 +111,6 @@ internal static class EngineTypeLeaks
                 yield return inner;
     }
 
-    /// <summary>The types an attribute argument names: its own, a type it holds as a value, and the same for each element of an array.</summary>
     private static IEnumerable<Type> TypesIn(CustomAttributeTypedArgument argument)
     {
         yield return argument.ArgumentType;

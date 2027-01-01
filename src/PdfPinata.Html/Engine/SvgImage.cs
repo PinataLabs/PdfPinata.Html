@@ -54,8 +54,15 @@ internal static class SvgImage
         foreach (var reference in references.ToList())
         {
             var isCarried = reference.Value.StartsWith("data:", StringComparison.OrdinalIgnoreCase);
+            // No browser reads a colour profile for SVG, and the engine takes as much memory as the profile says it needs.
+            if (reference.Parent!.Name.LocalName == "color-profile")
+            {
+                reference.Remove();
+                changed = true;
+                continue;
+            }
             // A feImage can show an element of its own drawing.
-            if (!isCarried && (isDocument || (reference.Value.StartsWith('#') && reference.Parent!.Name.LocalName == "feImage")))
+            if (!isCarried && (isDocument || (reference.Value.StartsWith('#') && reference.Parent.Name.LocalName == "feImage")))
                 continue;
             var stripped = isCarried ? Strip(reference.Value, depth + 1) : "";
             if (stripped == reference.Value)

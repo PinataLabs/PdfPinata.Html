@@ -159,6 +159,8 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     private RNetworkResponse? Response(Uri address, byte[] content, string? type)
     {
         var name = address.AbsoluteUri;
+        // Whatever it is said to be, the engine can take it for an image.
+        content = ColourProfile.RemovedFrom(content);
         var isStyleSheet = Is("css");
         // The engine also takes whatever has an address that ends in .svg as an SVG image.
         var isSvg = Is("svg") || name.Split('?', '#')[0].EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
@@ -232,6 +234,8 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     {
         try
         {
+            // The engine decodes what an SVG drawing carries without asking for it first.
+            file = ColourProfile.RemovedFrom(file);
             var header = PeachImage.Image.Identify(new MemoryStream(file));
             Count(header.Width, header.Height);
             var image = PdfImage.Decode(new MemoryStream(file), header.Orientation);

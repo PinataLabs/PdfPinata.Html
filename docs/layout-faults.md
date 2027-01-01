@@ -21,6 +21,7 @@ These faults are in PeachBrackets 0.10.2. [The comparison with a browser](browse
 - **The number of a footnote can be missing from the text.** This occurs if a picture or a box after the footnote does not fit on the page and moves to the next page. Put `break-before: page` on what moves.
 - **A table with `border-collapse: collapse` and a `<thead>` loses its vertical lines on each page but the last.** Use `border-collapse: separate` with `border-spacing: 0`, and give each cell only a right and a bottom border.
 - **A table in right-to-left text with `border-collapse: collapse` loses the lines under its rows.** Use `border-collapse: separate` with `border-spacing: 0`.
+- **An image whose style sets `background` can be drawn up to one point away from its box.** `background-image` and the other background properties can do this too, but not `background-color`. Set only `background-color`, or put the background on a box around the image.
 - **`border-radius` on an `<img>` does nothing.** Put the image in a box with the radius and `overflow: hidden`.
 - **`padding: 0` does not remove the indent of a list.** Set `margin: 0` too.
 

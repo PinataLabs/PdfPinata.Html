@@ -6120,7 +6120,7 @@
       "tests": 123,
       "engine": 67,
       "enginePrint": 64,
-      "shortfall": "Nine tests. Two pass where boxes are rounded to whole CSS pixels. In three, text that the page and its reference divide into different runs has different grey edges in a PDF. The engine's own print fails three, where 'all: initial' sets the text to 11 points. In display-contents-root-background an image of one pixel repeats over the page. That passes TotalImagePixelLimit, so the page is not rendered.",
+      "shortfall": "Eight tests. Two pass where boxes are rounded to whole CSS pixels. In three, text that the page and its reference divide into different runs has different grey edges in a PDF. The engine's own print fails three, where 'all: initial' sets the text to 11 points.",
       "passing": [
         "css/css-display/display-contents-alignment-001.html",
         "css/css-display/display-contents-alignment-002.html",
@@ -6137,6 +6137,7 @@
         "css/css-display/display-contents-oof-001.html",
         "css/css-display/display-contents-oof-002.html",
         "css/css-display/display-contents-replaced-content.html",
+        "css/css-display/display-contents-root-background.html",
         "css/css-display/display-contents-sharing-001.html",
         "css/css-display/display-contents-svg-tspan-baseline-shift.html",
         "css/css-display/display-contents-svg-tspan-text-fill.html",
@@ -6409,7 +6410,6 @@
       "tests": 422,
       "engine": 124,
       "enginePrint": 115,
-      "shortfall": "Eight tests. One passes where boxes are rounded to whole CSS pixels. The engine's own print fails five of image-set. The package fails two more: image-set-type-first-match-rendering takes the second of two equal images, and gradients-with-transparent is 5 levels of 256 away. Two tests of image-orientation are in noGlyph: a frame whose address is an image shows the bytes of the image as text.",
       "passing": [
         "css/css-images/color-stop-currentcolor.html",
         "css/css-images/conic-gradient-angle-negative.html",
@@ -6471,9 +6471,24 @@
         "css/css-images/gradient/repeating-gradient-hsl-and-oklch.html",
         "css/css-images/gradient/srgb-gradient.html",
         "css/css-images/gradients-with-border.html",
+        "css/css-images/image-orientation/image-orientation-background-image.html",
+        "css/css-images/image-orientation/image-orientation-background-position.html",
+        "css/css-images/image-orientation/image-orientation-background-properties-border-radius.html",
+        "css/css-images/image-orientation/image-orientation-background-properties.html",
+        "css/css-images/image-orientation/image-orientation-border-image.html",
+        "css/css-images/image-orientation/image-orientation-default.html",
+        "css/css-images/image-orientation/image-orientation-exif-png-2.html",
+        "css/css-images/image-orientation/image-orientation-from-image-composited.html",
+        "css/css-images/image-orientation/image-orientation-from-image-embedded-content.html",
+        "css/css-images/image-orientation/image-orientation-from-image.html",
+        "css/css-images/image-orientation/image-orientation-iframe.html",
+        "css/css-images/image-orientation/image-orientation-img-object-fit.html",
+        "css/css-images/image-orientation/image-orientation-list-style-image.html",
+        "css/css-images/image-orientation/image-orientation-mask-image.html",
         "css/css-images/image-orientation/image-orientation-none-background-repeat.html",
         "css/css-images/image-orientation/image-orientation-none-border-image-repeat.html",
         "css/css-images/image-orientation/image-orientation-none-content-images.html",
+        "css/css-images/image-orientation/image-orientation-none-image-document.html",
         "css/css-images/image-orientation/image-orientation-none.html",
         "css/css-images/image-set/image-set-all-options-invalid.html",
         "css/css-images/image-set/image-set-conic-gradient-rendering.html",
@@ -6526,15 +6541,12 @@
         "css/css-images/radial-gradient-line-height-relative-units-003.html",
         "css/css-images/radial-gradient-line-height-relative-units-004.html",
         "css/css-images/repeating-conic-gradient.html",
+        "css/css-images/svg-images-are-ignored.html",
         "css/css-images/tiled-conic-gradients.html",
         "css/css-images/tiled-gradients.html",
         "css/css-images/tiled-radial-gradients.html"
       ],
-      "noGlyph": [
-        "css/css-images/image-orientation/image-orientation-from-image-embedded-content.html",
-        "css/css-images/image-orientation/image-orientation-iframe.html",
-        "css/css-images/image-orientation/image-orientation-none-image-document.html"
-      ]
+      "noGlyph": []
     },
     "css/css-inline": {
       "tests": 175,

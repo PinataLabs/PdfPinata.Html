@@ -75,6 +75,8 @@ internal sealed partial class PdfCanvas
     {
         if (str.Length == 0)
             return;
+        if (font is StandInFont)
+            context.NoteMarginBoxWithStandIn();
         var metrics = font.Typeface!.Metrics;
         var ascent = font.Height * metrics.CellAscent / metrics.LineSpacing;
         var descent = font.Height * metrics.CellDescent / metrics.LineSpacing;
@@ -133,7 +135,7 @@ internal sealed partial class PdfCanvas
         }
 
         var direction = settings.ReverseForDisplay ? XTextDirection.RightToLeft : XTextDirection.LeftToRight;
-        graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), TextBrush(color), new XPoint(x, baseline));
+        Graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), TextBrush(color), new XPoint(x, baseline));
     }
 
     public override void DrawGlyphs(IReadOnlyList<GlyphPlacement> glyphs, Font font, PaintColor color)
@@ -146,7 +148,7 @@ internal sealed partial class PdfCanvas
             var run = new ShapedRun([new ShapedGlyph((ushort)glyph.GlyphIndex, 0, typeface.GetAdvance((ushort)glyph.GlyphIndex))],
                 typeface.Metrics.UnitsPerEm);
             // A glyph reached by its number alone stands for no character, and a run has to name one.
-            graphics.DrawShapedRun(run, string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text, drawn, fill, new XPoint(glyph.X, glyph.Y));
+            Graphics.DrawShapedRun(run, string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text, drawn, fill, new XPoint(glyph.X, glyph.Y));
         }
     }
 

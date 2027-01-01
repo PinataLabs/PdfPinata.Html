@@ -26,23 +26,27 @@ internal static class RepeatedStops
     /// a list can hold less than two. The copies of an SVG gradient are all whole.
     /// </summary>
     /// <param name="stops">All the stops.</param>
-    /// <param name="end">Where the copies are cut off.</param>
-    public static IReadOnlyList<GradientStop>? One(IReadOnlyList<GradientStop> stops, double end = 1)
+    /// <param name="endsAreStops">
+    /// Whether the engine puts a stop at each end of the line, as it does for all but a conic gradient.
+    /// </param>
+    public static IReadOnlyList<GradientStop>? One(IReadOnlyList<GradientStop> stops, bool endsAreStops = true)
     {
         if (stops.Count is < 2 or > MostStops)
             return null;
-        return One(stops.ToArray(), end);
+        return One(stops.ToArray(), endsAreStops);
     }
 
-    private static IReadOnlyList<GradientStop>? One(GradientStop[] stops, double end)
+    private static IReadOnlyList<GradientStop>? One(GradientStop[] stops, bool endsAreStops)
     {
         if (!HasAnEarlyEnd(stops))
             return From(stops, 0, null);
 
-        var inside = 1;
-        while (inside < stops.Length && stops[inside].Position == stops[0].Position)
-            inside++;
-        return From(stops, inside, end) ?? (inside == 2 ? From(stops, 1, end) : null);
+        // Stops at an end of the line can have been moved there, so they are not compared.
+        var cut = endsAreStops
+            ? (Start: stops[0].Position, End: 1)
+            : (Start: stops[0].Position == stops[1].Position ? stops[0].Position : Math.BitDecrement(stops[0].Position), End: Math.BitIncrement(stops[^1].Position));
+        var inside = Array.FindIndex(stops, stop => stop.Position > cut.Start);
+        return (inside >= 0 ? From(stops, inside, cut) : null) ?? (inside == 2 ? From(stops, 1, cut) : null);
     }
 
     private static bool HasAnEarlyEnd(GradientStop[] stops)
@@ -58,12 +62,12 @@ internal static class RepeatedStops
         return false;
     }
 
-    private static IReadOnlyList<GradientStop>? From(GradientStop[] stops, int start, double? end)
+    private static IReadOnlyList<GradientStop>? From(GradientStop[] stops, int start, (double Start, double End)? cut)
     {
         for (var next = start + 1; next < stops.Length && next <= start + MostStopsOfARepeat; next++)
         {
             if (stops[next].PaintColor != stops[start].PaintColor || !(stops[next].Position > stops[start].Position)
-                || stops[next].Position >= end || !Repeats(stops, next - start, stops[next].Position - stops[start].Position, end))
+                || stops[next].Position >= cut?.End || !Repeats(stops, next - start, stops[next].Position - stops[start].Position, cut))
                 continue;
 
             var (repeat, length) = (stops[start..(next + 1)], stops[next].Position - stops[start].Position);
@@ -78,24 +82,24 @@ internal static class RepeatedStops
     }
 
     /// <summary>Whether each stop comes again so many stops and so far on, and came before, but for those that a cut took away or moved to the end of the line.</summary>
-    private static bool Repeats(GradientStop[] stops, int count, double length, double? end)
+    private static bool Repeats(GradientStop[] stops, int count, double length, (double Start, double End)? cut)
     {
-        var (first, last) = (stops[0].Position, stops[^1].Position);
-        if (end is null && !Same(Math.Round((last - first) / length) * length, last - first))
+        var whole = stops[^1].Position - stops[0].Position;
+        if (cut is null && !Same(Math.Round(whole / length) * length, whole))
             return false;
         // The end of one copy and the start of the next come again together, so one stop that does is chance.
         var matches = StartsWithTheLine(stops, count) ? 2 : 0;
         for (var i = 0; i < stops.Length; i++)
         {
             var position = stops[i].Position;
-            var (comesAgain, cameBefore) = end is null
-                ? (i + count < stops.Length, false)
-                : (position > first && position + length <= end + Rounding, position < end && position - length > first + Rounding);
+            var (comesAgain, cameBefore) = cut is var (start, end)
+                ? (position > start && position + length <= end + Rounding, position < end - Rounding && position - length > start + Rounding)
+                : (i + count < stops.Length, false);
             if ((comesAgain && !Match(i, i + count)) || (cameBefore && !Match(i - count, i)))
                 return false;
             matches += comesAgain ? 1 : 0;
         }
-        return end is null || matches > 1;
+        return cut is null || matches > 1;
 
         bool Match(int one, int other) => one >= 0 && other < stops.Length
             && stops[one].PaintColor == stops[other].PaintColor && Same(stops[other].Position - stops[one].Position, length);

@@ -22,6 +22,9 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     // As many bytes as PdfPinata was measured to take for one, at 4 bytes to a pixel.
     public const int PixelsForAPlacing = 256;
 
+    // A reader paints all that a pattern covers, and steps through its tiles, as the engine does.
+    public const int PixelsForAPattern = 1536, PatternPointsForAPixel = 16, PatternTilesForAPixel = 4;
+
     private readonly Dictionary<string, Task<HtmlResource>> _answers = [];
     private readonly Dictionary<string, List<string>> _addressesByHash = [];
     private readonly Dictionary<string, PdfImage?> _imageByHash = [];
@@ -30,6 +33,12 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     private ExceptionDispatchInfo? _failure;
     private long _pixels;
     private long _picturePixels;
+
+    /// <summary>Is given the text of each style sheet, SVG image and frame that is loaded, and whether it is a style sheet. Of what is inside them, see <see cref="EmbeddedTexts"/>.</summary>
+    public Action<string, bool>? TextLoaded { get; set; }
+
+    /// <summary>The pages of frames and the SVG images inside the HTML and what was loaded, until they are read.</summary>
+    public List<string> EmbeddedTexts => nesting.EmbeddedTexts;
 
     public Uri BaseAddress => rules.BaseAddress ?? NoBase;
 
@@ -120,7 +129,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         return null;
     }
 
-    /// <returns>Null where it is an SVG image that cannot be read.</returns>
+    /// <returns>Null where it is an SVG image that cannot be read, or a style sheet that is no text and that a frame could show.</returns>
     private RNetworkResponse? Response(Uri address, byte[] content, string? type)
     {
         var name = address.AbsoluteUri;
@@ -131,17 +140,44 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
             nesting.CheckStyleSheet(Text());
         if (isSvg && !nesting.CheckSvg(content))
             return null;
-        if (nesting.LoadsFrames)
+        if (isSvg)
+            content = SvgImage.WithoutReferences(content, nesting.IsDocument(address));
+        // A frame reads a style sheet in the same way as a link to it does.
+        if (isStyleSheet && nesting.LoadsFrames)
+        {
+            if (FramePage.IsBinary(Text()))
+                return null;
             nesting.CheckHtml(Text(), address);
+        }
+        if (isStyleSheet || isSvg)
+            TextLoaded?.Invoke(Text(), isStyleSheet);
 
         var hash = HashOf(content);
         if (!_addressesByHash.TryGetValue(hash, out var addresses))
             _addressesByHash[hash] = addresses = [];
         if (!addresses.Contains(name))
             addresses.Add(name);
-        return new RNetworkResponse(new MemoryStream(content, 0, content.Length, writable: false, publiclyVisible: true),
+        return new RNetworkResponse(isStyleSheet ? new MemoryStream(content, writable: false) : new ResourceStream(content, () => Noting(Page)),
             // It asks only about these two types, and fails on a type it cannot parse, so it is given no other.
             new Dictionary<string, string[]> { ["Content-Type"] = [isStyleSheet ? "text/css" : isSvg ? "image/svg+xml" : "application/octet-stream"] });
+
+        byte[] Page()
+        {
+            if (isSvg || FramePage.IsImage(content))
+                return Checked(isSvg ? FramePage.ForSvg(address, content) : FramePage.ForImage(address));
+            if (Text() is var text && FramePage.IsText(type, text))
+                // The engine cannot draw a frame with no HTML at all.
+                return Checked(text.Length == 0 ? FramePage.Empty : text);
+            Note(_missing, name);
+            return Checked(FramePage.Empty);
+        }
+
+        byte[] Checked(string html)
+        {
+            var checkedHtml = nesting.CheckHtml(html, address);
+            TextLoaded?.Invoke(checkedHtml, false);
+            return Encoding.UTF8.GetBytes(checkedHtml);
+        }
 
         bool Is(string part) => type?.Contains(part, StringComparison.OrdinalIgnoreCase) == true;
 
@@ -153,13 +189,26 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         }
     }
 
+    private T Noting<T>(Func<T> work)
+    {
+        try
+        {
+            return work();
+        }
+        catch (Exception e)
+        {
+            _failure = ExceptionDispatchInfo.Capture(e);
+            throw;
+        }
+    }
+
     private PdfImage? Decode(byte[] file)
     {
         try
         {
             var header = PeachImage.Image.Identify(new MemoryStream(file));
             Count(header.Width, header.Height);
-            var image = PdfImage.Decode(new MemoryStream(file));
+            var image = PdfImage.Decode(new MemoryStream(file), header.Orientation);
             // A file can hold a larger image than its header says.
             if (image.Width * image.Height > (double)header.Width * header.Height)
                 Count((int)image.Width, (int)image.Height);

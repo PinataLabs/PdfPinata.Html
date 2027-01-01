@@ -34,6 +34,24 @@ public class ImageTests
         page.At(200, 70).Should().Be((255, 255, 255), "the page is white beside the box");
     }
 
+    /// <summary>A PNG of 40 by 20 pixels, red on the left, whose EXIF data says to turn it by a quarter to the right.</summary>
+    private const string TurnedPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAGmVYSWZNTQAqAAAACAABARIAAwAAAAEABgAAAAAAANZnS2kAAAA4SURBVHic7c2hEQAwDMNAx/vvnOIUBqigfq5TtfZK+9p6xBlTjJ0uGWPMraaMMeZWU8YYcyt9Pj5mMAInss+gywAAAABJRU5ErkJggg==";
+
+    [Test]
+    [Arguments("<img src='{0}'>", true)]
+    [Arguments("<div style=\"width: 20px; height: 40px; background: url('{0}')\"></div>", true)]
+    [Arguments("<img src='{0}' style='image-orientation: none'>", false)]
+    public async Task A_photograph_is_turned_as_its_EXIF_data_says(string html, bool isTurned)
+    {
+        var page = Pdfium.Render(await Renderers.RenderAsync("<style>body { margin: 0 } img { display: block }</style>" + string.Format(html, TurnedPng)), dpi: 72)[0];
+
+        // It is 30 by 15 points as it is stored, and its corner is at 40.
+        var (blue, white) = (((byte)0, (byte)0, (byte)255), ((byte)255, (byte)255, (byte)255));
+        page.At(44, 44).Should().Be((255, 0, 0));
+        page.At(50, 65).Should().Be(isTurned ? blue : white);
+        page.At(65, 50).Should().Be(isTurned ? white : blue);
+    }
+
     private const int Fine = 720;
     private const string RedSvg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><rect width='20' height='20' fill='#f00'/></svg>";
 
@@ -99,6 +117,26 @@ public class ImageTests
             """));
 
         ShouldBeNear(page.BoundsOf((0, 255, 0)), (507, 516, 807, 816));
+    }
+
+    [Test]
+    [Arguments("width: 15pt; height: 30pt")]
+    [Arguments("width: 15pt; height: 30pt; image-orientation: 270deg")]
+    [Arguments("width: 15pt; height: 30pt; image-orientation: 90deg flip")]
+    [Arguments("width: 30pt; height: 15pt; image-orientation: 180deg")]
+    [Arguments("width: 15pt; height: 40pt; object-fit: contain; object-position: 0 0")]
+    [Arguments("width: 10pt; height: 20pt; border: 0.5pt solid #ff0; padding: 1.3pt")]
+    public async Task An_image_that_is_turned_is_in_its_own_box(string style)
+    {
+        var html = $"<div style='position: absolute; left: 10.7pt; top: 11.6pt'><img src='{{0}}' style='display: block; {style}'></div>";
+
+        var turned = await RenderFineAsync(string.Format(html, TurnedPng));
+
+        var (red, blue) = (turned.BoundsOf((255, 0, 0))!.Value, turned.BoundsOf((0, 0, 255))!.Value);
+        var edge = style.Contains("border") ? 18 : 0;
+        var (width, height) = style.Contains("width: 30pt") ? (300, 150) : style.Contains("width: 10pt") ? (100, 200) : (150, 300);
+        ShouldBeNear((Math.Min(red.Left, blue.Left), Math.Min(red.Top, blue.Top), Math.Max(red.Right, blue.Right), Math.Max(red.Bottom, blue.Bottom)),
+            (507 + edge, 516 + edge, 507 + edge + width, 516 + edge + height));
     }
 
     private static string Filled(string html) => html.Replace("{red}", RedPng).Replace("{green}", GreenPng).Replace("{svg}", RedSvg.Replace("#", html.Contains("svg+xml") ? "%23" : "#"));

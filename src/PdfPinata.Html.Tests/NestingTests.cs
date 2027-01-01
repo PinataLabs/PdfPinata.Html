@@ -22,6 +22,7 @@ public class NestingTests
         ("SVG image", 390, 100_000, n => References.SvgImage(Repeat("<g>", n) + Repeat("</g>", n))),
         ("text of an SVG image", 390, 100_000, n => References.SvgImage($"<text>{Repeat("<tspan>", n)}x{Repeat("</tspan>", n)}</text>")),
         ("SVG image in an inline SVG", 390, 100_000, n => $"<svg>{References.SvgImage(Repeat("<g>", n) + "<image href='a.png'/>" + Repeat("</g>", n)).Replace("<img src", "<image href")}</svg>"),
+        ("SVG image in an inline SVG that says it is in UTF-16", 390, 100_000, n => $"<svg><image width='9' height='9' href='data:image/svg+xml;base64,{Base64($"<?xml version='1.0' encoding='utf-16'?><svg xmlns='http://www.w3.org/2000/svg'>{Repeat("<g>", n)}<rect width='9' height='9'/>{Repeat("</g>", n)}</svg>")}'/></svg>"),
         ("calc()", 38_000, 400_000, n => Styled(Calc(n))),
         ("calc() in a style attribute", 38_000, 400_000, n => $"<p style='{Calc(n)}'>x"),
         ("long sums", 120_000, 2_000_000, n => Styled($"width: calc(1px{Repeat("/1", n)})")),

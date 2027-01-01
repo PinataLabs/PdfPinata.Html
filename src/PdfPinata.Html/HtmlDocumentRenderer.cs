@@ -129,7 +129,7 @@ public sealed class HtmlDocumentRenderer
     {
         var nesting = new NestingGuard();
         var resources = new DocumentResources(_resourceRules, nesting, run);
-        nesting.CheckHtml(html, resources.BaseAddress);
+        html = nesting.CheckHtml(html, resources.BaseAddress);
         try
         {
             return await AddPagesAsync(html, document, run, resources).ConfigureAwait(false);
@@ -159,7 +159,7 @@ public sealed class HtmlDocumentRenderer
         }).ConfigureAwait(false);
         resources.ThrowIfFailed();
         context.CheckFallback();
-        context.NoteMarginBoxFamilies();
+        context.NoteVariablesOfMarginBoxes();
 
         using (var measuring = PdfCanvas.ForMeasuring(context))
             await layout.LayoutAsync(measuring).ConfigureAwait(false);
@@ -179,7 +179,7 @@ public sealed class HtmlDocumentRenderer
         }
         run.TakeDocument(rehearsed);
         await DrawPagesAsync(layout, context, resources, document).ConfigureAwait(false);
-        return new HtmlRenderResult(layout.Pages.Count, context.MissingFamilies, resources.Refused, resources.Missing);
+        return new HtmlRenderResult(layout.Pages.Count, context.MissingFamilies, context.UnreadableFamilies, resources.Refused, resources.Missing);
     }
 
     private static async Task DrawPagesAsync(HtmlDocument layout, PdfRenderContext context, DocumentResources resources, PdfDocument document)

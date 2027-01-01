@@ -8,6 +8,8 @@ namespace PdfPinata.Html;
 /// addresses you know and refuse every other one: an address can name a file, or a machine only your
 /// network can reach. Calls that run at the same time call the loader at the same time. A call asks
 /// for each address once. An exception from the loader stops the call, and reaches its caller.
+/// It is not asked for what an SVG drawing names where the drawing is used as an image, as in an
+/// <c>img</c> or a background, because a browser does not load that.
 /// </remarks>
 /// <param name="address">
 /// The absolute address. A relative one in the HTML is resolved against its <c>base</c> element and
@@ -30,6 +32,7 @@ public sealed class HtmlResource
     /// The media type, as a web server gives it. The content is a style sheet where this is
     /// <c>text/css</c>, or where this is <see langword="null"/> and the address ends in <c>.css</c>.
     /// It is an SVG image where this is <c>image/svg+xml</c>, or where the address ends in <c>.svg</c>.
+    /// Any other type matters only to a frame, which stays empty where the type names a font, a film or another file that is not text.
     /// </param>
     public HtmlResource(ReadOnlyMemory<byte> content, string? contentType = null)
     {

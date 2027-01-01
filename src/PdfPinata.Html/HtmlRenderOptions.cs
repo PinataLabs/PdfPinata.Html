@@ -101,8 +101,10 @@ public sealed class HtmlRenderOptions
     /// <see cref="EffectResolution"/>.
     /// </summary>
     /// <remarks>
-    /// An image used twice counts once, and each time an image or a tile of a background is drawn
-    /// counts as 256 pixels more.
+    /// An image used twice counts once, and each time it is drawn counts as 256 pixels more. So does
+    /// each tile of a background that repeats up to 64 times. One that repeats more often is drawn as
+    /// a pattern. It counts as 1536 pixels, one for each 16 square points it covers, and one for each
+    /// 4 tiles: 255,000 pixels for an A4 page filled with a background of one CSS pixel.
     /// </remarks>
     public long TotalImagePixelLimit { get; init; } = 100_000_000;
 }

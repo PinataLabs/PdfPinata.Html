@@ -49,6 +49,17 @@ public class RepeatingGradientTests
         page.At(60, 65).ShouldBeNear((166, 0, 89), "straight left is 70 degrees into the second repeat");
     }
 
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task A_conic_gradient_that_starts_late_has_the_end_of_a_repeat_before_it(string reader)
+    {
+        var page = await PageAsync(reader, Box("background: repeating-conic-gradient(#f00 100deg, #00f 300deg)"));
+
+        page.At(130, 65).ShouldBeNear((13, 0, 242), "straight right, at 90 degrees, is 190 of the 200 degrees of the repeat before");
+        page.At(90, 85).ShouldBeNear((153, 0, 102), "straight down is 80 degrees into the repeat that starts at 100");
+    }
+
     /// <summary>A reader has no pixel small enough for these, so each of the page's is the average.</summary>
     [Test]
     [Arguments("repeating-radial-gradient(circle 20pt at left, #f00 0, #00f .0001pt)")]
@@ -91,9 +102,12 @@ public class RepeatingGradientTests
 
     /// <summary>The engine looked through all the repeats for each pixel, and took over 30 seconds.</summary>
     [Test]
-    public async Task A_conic_gradient_with_short_repeats_is_painted_soon()
+    [Arguments(".1deg")]
+    [Arguments(".07deg")]
+    [Arguments(".001deg")]
+    public async Task A_conic_gradient_with_short_repeats_is_painted_soon(string length)
     {
-        var render = Renderers.RenderAsync("""<div style="width: 500pt; height: 700pt; background: repeating-conic-gradient(#f00 0, #00f .001deg)"></div>""");
+        var render = Renderers.RenderAsync($"""<div style="width: 500pt; height: 700pt; background: repeating-conic-gradient(#f00 0, #00f {length})"></div>""");
 
         // Far more than it takes, for a busy machine.
         await render.WaitAsync(TimeSpan.FromSeconds(30));

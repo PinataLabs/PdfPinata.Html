@@ -24,6 +24,10 @@ These faults are in PeachBrackets 0.10.2. [The comparison with a browser](browse
 - **An image whose style sets `background` can be drawn up to one point away from its box.** `background-image` and the other background properties can do this too, but not `background-color`. Set only `background-color`, or put the background on a box around the image.
 - **`border-radius` on an `<img>` does nothing.** Put the image in a box with the radius and `overflow: hidden`.
 - **`padding: 0` does not remove the indent of a list.** Set `margin: 0` too.
+- **SVG text does not take the font of the HTML around it.** It takes the fallback font, and nothing is reported, because the SVG names no font. Name a font for it: `svg { font-family: 'My Font' }`.
+- **`var()` does nothing in an `@page` rule.** A page header with `font-family: var(--brand)` takes the fallback font. Write the value itself.
+- **SVG text does not find a font whose name has a comma, or has a word that is not a CSS identifier,** such as `3of9 Barcode`. If an attribute names it, nothing is reported. Use an `@font-face` rule to give the font a plain name.
+- **Page headers can take a font of another header's list.** This occurs if their lists all start with the default font of the platform (Segoe UI on Windows), and that font is not there. All then take the font that is next in the first list. Do not start the list with that font.
 - **A `repeating-radial-gradient()` can repeat at the wrong length outside its radius.** This occurs if its first stop is not at the middle and its radius is too small to show where two repeats start. Give it a larger radius, with its stops as lengths and not percentages. The rings stay the same:
 
   ```css
@@ -56,10 +60,5 @@ The package cannot correct these two. The engine writes the repeats out before t
 Each has an issue, which says more.
 
 - Text that you copy or extract follows the order in which the page is painted. So a table or a list can come before the text around it ([issue 10](https://github.com/PinataLabs/PdfPinata.Html/issues/10)).
-- Some missing font families are not reported, such as one that only an SVG drawing names ([issue 12](https://github.com/PinataLabs/PdfPinata.Html/issues/12)).
-- A WOFF2 font in `@font-face` is skipped in a browser, and nothing says so ([issue 16](https://github.com/PinataLabs/PdfPinata.Html/issues/16)).
 - The glyphs of a colour font are not drawn, and nothing says so ([issue 22](https://github.com/PinataLabs/PdfPinata.Html/issues/22)).
-- A small background image that repeats over a page can pass `TotalImagePixelLimit`, and the call fails. Each tile counts as at least 256 pixels. Use `background-color` for a plain colour, or a larger image ([issue 24](https://github.com/PinataLabs/PdfPinata.Html/issues/24)).
-- A frame whose address is an image that your loader gives shows the bytes of the image as text. Use `<img>` ([issue 25](https://github.com/PinataLabs/PdfPinata.Html/issues/25)).
-- An SVG image loads the images that it names, through your loader. A browser does not load them ([issue 26](https://github.com/PinataLabs/PdfPinata.Html/issues/26)).
 - The limits do not stop all that hostile HTML can do ([issue 19](https://github.com/PinataLabs/PdfPinata.Html/issues/19)). See [Limits](guide.md#limits).

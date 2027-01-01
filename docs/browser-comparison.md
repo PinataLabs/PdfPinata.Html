@@ -84,7 +84,14 @@ Four more faults showed in the small documents, and not in the ten:
 
 ### Ours
 
-19. **Arabic text does not read back.** The page looks right, and the words that come out of the PDF are broken, in 03. PdfPinata can give a glyph only one meaning in a file, and Noto Sans Arabic uses one glyph for the dots of many letters. That is [PdfPinata issue 685](https://github.com/PinataLabs/PdfPinata/issues/685). It is too large to put right here.
+19. **Arabic and Devanagari text does not all read back.** The page looks right, and some words that come out of the PDF are wrong. Of the 74 words of 03, split at white space, PDFium gives back 39 and Poppler 37. From Edge's PDF they give back 36 and 43.
+    - **Wrong letters.** PdfPinata can give a glyph only one meaning in a file, outside a marked cluster. Noto Sans Arabic draws one shape for a letter without dots and for the same letter under its dots. So س can come back as ش, and ص as ض, when the file has the dotted letter first. In Devanagari, ा can come back as ो in the same way, so अधिकारों can come back as अधिकोरों. This is a fault of PdfPinata's, and the fix of issue 685 does not cover it.
+    - **Order.** In Arabic, PDFium gives the letters of some words backwards, such as السادة. It does so with some words of Edge's PDF too.
+    - **Spaces.** In Arabic, Poppler and MuPDF put spaces inside words, and lose some between Arabic and digits. They do the same with Edge's PDF. In Devanagari, PDFium loses the space after some words, such as धर्म.
+    - **Vowel marks.** An Arabic word with vowel marks does not come back from PDFium or Poppler, from either PDF.
+    - **Ghostscript.** Its text device gives Arabic and Hebrew in the order drawn, from either PDF. So it cannot check them.
+
+    PdfPinata's fix of [issue 685](https://github.com/PinataLabs/PdfPinata/issues/685) is in. A Devanagari vowel sign that is drawn before its letter, as in किताब, now reads back once and in its place in PDFium and Poppler. MuPDF still reads part of some syllables twice, as in क्षत्रिय.
 
 No other difference was traced to the package.
 

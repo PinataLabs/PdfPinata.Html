@@ -4,13 +4,14 @@ namespace PdfPinata.Html;
 public sealed class HtmlRenderResult
 {
     internal HtmlRenderResult(int pageCount, IReadOnlyList<string> missingFontFamilies, IReadOnlyList<string> unreadableFontFamilies,
-        IReadOnlyList<string> refusedResources, IReadOnlyList<string> missingResources)
+        IReadOnlyList<string> fontsWithUndrawnGlyphs, IReadOnlyList<string> refusedResources, IReadOnlyList<string> missingResources)
     {
         RefusedResources = refusedResources;
         MissingResources = missingResources;
         PageCount = pageCount;
         MissingFontFamilies = missingFontFamilies;
         UnreadableFontFamilies = unreadableFontFamilies;
+        FontsWithUndrawnGlyphs = fontsWithUndrawnGlyphs;
     }
 
     /// <summary>The number of pages added to the end of the document.</summary>
@@ -39,6 +40,15 @@ public sealed class HtmlRenderResult
     /// </summary>
     /// <remarks>In a browser a WOFF2 font cannot be read, because .NET has no Brotli decoder there.</remarks>
     public IReadOnlyList<string> UnreadableFontFamilies { get; }
+
+    /// <summary>
+    /// The colour fonts that had a glyph for some text that nothing could be drawn of, each once, by
+    /// the full name the font file gives itself. The glyph has no outline, and its colour picture or
+    /// paint is missing or cannot be read. Its place stays empty, and its characters can still be
+    /// copied. A glyph of a colour font that does have an outline is drawn in the colour of the text
+    /// instead, and is not listed.
+    /// </summary>
+    public IReadOnlyList<string> FontsWithUndrawnGlyphs { get; }
 
     /// <summary>
     /// The addresses the HTML refers to and may not have, each once: those the loader refused, or,

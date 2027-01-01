@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Text;
 using PdfPinata.Drawing;
 using PeachBrackets;
+using PeachBrackets.Svg;
 using PeachDrawing.Core;
 using PeachDrawing.Svg;
 using PeachDrawing.Text;
@@ -54,7 +55,7 @@ internal sealed class PdfRenderContext : RenderContext
 
     private readonly FontLibrary _fonts;
     private readonly Typefaces _typefaces = new();
-    private readonly Dictionary<string, XFontFace> _facesOfThisCall = [];
+    private readonly Dictionary<string, FontFaces> _facesOfThisCall = [];
     // In the order they came: the caller's families, then those of the @font-face rules.
     private readonly List<string> _families = [];
     private readonly List<string> _missing = [];
@@ -94,6 +95,8 @@ internal sealed class PdfRenderContext : RenderContext
         }
         return context;
     }
+
+    public ColourGlyphs ColourGlyphs { get; } = new();
 
     public IReadOnlyList<string> MissingFamilies => _missing.Where(family => !IsPlatformDefault(family) || TextNamesThePlatformDefault).ToArray();
 
@@ -145,6 +148,12 @@ internal sealed class PdfRenderContext : RenderContext
     protected override PaintColor GetColorInt(string colorName) => _typefaces.GetColor(colorName);
 
     protected override Image ImageFromStreamInt(Stream memoryStream) => _resources.DecodeImage(memoryStream);
+
+    /// <returns>The picture of a glyph, or null where it is no image that can be decoded.</returns>
+    public PdfImage? DecodeGlyph(byte[] file) => _resources.TryDecodeImage(file);
+
+    // For the pictures the engine paints itself, such as a blurred shadow.
+    public override ISvgGlyphPainter CreateSvgGlyphPainter(Canvas host) => new SvgGlyphPainter(host, this);
 
     /// <summary>
     /// Adds a font of an <c>@font-face</c> rule. Its face is made here, from its own bytes, because
@@ -247,7 +256,7 @@ internal sealed class PdfRenderContext : RenderContext
     /// <summary>A background can repeat a tile millions of times, and the page has an entry for each.</summary>
     public void CountPlacing() => _resources.CountPicture(DocumentResources.PixelsForAPlacing);
 
-    public XFontFace FaceOf(Typeface typeface)
+    public FontFaces FacesOf(Typeface typeface)
     {
         ThrowIfStopped();
         if (_fonts.TryGetFace(typeface, out var face) || _facesOfThisCall.TryGetValue(typeface.ContentHash, out face))
@@ -255,7 +264,7 @@ internal sealed class PdfRenderContext : RenderContext
         if (!_fonts.UseSystemFonts)
             throw new InvalidOperationException($"The font '{typeface.FullName}' is not one that was given, and system fonts are off.");
 
-        return _facesOfThisCall[typeface.ContentHash] = FaceOfTheMachine(typeface);
+        return _facesOfThisCall[typeface.ContentHash] = FacesOfTheMachine(typeface);
     }
 
     // The engine first asks for a font while it loads the document, so these cannot wait until all is loaded.
@@ -347,7 +356,7 @@ internal sealed class PdfRenderContext : RenderContext
     private string NameInFontSet(string family) => _fonts.UseSystemFonts ? family : "pdfpinata-html " + family;
 
     /// <summary>The engine finds the program of an installed font by name only, so the hash says whether it found the right one.</summary>
-    private XFontFace FaceOfTheMachine(Typeface typeface)
+    private FontFaces FacesOfTheMachine(Typeface typeface)
     {
         ArgumentException? refusal = null;
         if (_typefaces.Set.TryGetFontData(typeface.FullName, out var program))

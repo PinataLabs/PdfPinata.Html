@@ -54,6 +54,24 @@ A document looks the same on every machine, because the renderer uses only the f
 - To use the fonts of the machine too, set `HtmlRenderOptions.UseSystemFonts`. The default family is then the one of the platform, and `local()` in `@font-face` finds installed fonts. Not every installed font can be embedded, and the call fails if it cannot embed one.
 - With no font at all, the call fails and the message says what to do. This is so even if the HTML has no text.
 
+## Trimmed, native and Blazor WebAssembly apps
+
+The library works in an app published trimmed or as native code (`PublishTrimmed`, `PublishAot`), and in a browser in a Blazor WebAssembly app. It gives no trim or AOT warning in any of them, and nor do PdfPinata and the engine.
+
+- A browser has no fonts to use, so give the renderer fonts as bytes. `UseSystemFonts` finds nothing there.
+- .NET runs on one thread in a browser, so the page does not respond while a document is rendered.
+- In Blazor the library adds 5.1 MB to the download, compressed with Brotli: the published files of a small app go from 3.1 MB to 8.1 MB. The engine is 3.8 MB of that, and PdfPinata 0.3 MB. Fonts come on top.
+
+That size is from .NET 10 without the `wasm-tools` workload. To measure it again, in PowerShell:
+
+```powershell
+dotnet publish src/SmokeTests/Blazor --artifacts-path artifacts/with
+dotnet publish src/SmokeTests/Blazor --artifacts-path artifacts/without -p:WithLibrary=false
+foreach ($app in 'with', 'without') {
+	(Get-ChildItem artifacts/$app/publish -Recurse -Filter *.br | Measure-Object Length -Sum).Sum
+}
+```
+
 ## Build and test
 
 PdfPinata is a git submodule at `external/PdfPinata`, and the build compiles it from source.
@@ -66,6 +84,16 @@ cd PdfPinata.Html
 dotnet build src/PdfPinata.Html.slnx
 dotnet test --solution src/PdfPinata.Html.slnx
 ```
+
+The programs in `src/SmokeTests` are not in the solution. CI publishes them trimmed, as native code and for the browser, has each render one document, and checks the PDF. To do the same for the trimmed program:
+
+```sh
+dotnet publish src/SmokeTests/Console -o artifacts/console
+artifacts/console/Console artifacts/trimmed.pdf
+dotnet run --project src/SmokeTests/Check -- artifacts/trimmed.pdf
+```
+
+Add `-p:Native=true` to the publish for native code, which needs the [native toolchain](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites). `.github/workflows/smoke-tests.yml` has the commands for the browser.
 
 If you cloned without `--recurse-submodules`, run `git submodule update --init` before you build.
 

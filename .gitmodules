@@ -1,0 +1,3 @@
+[submodule "external/PdfPinata"]
+	path = external/PdfPinata
+	url = https://github.com/PinataLabs/PdfPinata.git

@@ -1,0 +1,23 @@
+<Project>
+
+  <!--
+    This file reaches the projects under src/ and no others. MSBuild reads the first
+    Directory.Build.props it finds above a project, and the PdfPinata submodule under external/ has
+    its own, so neither file is read for the other's projects.
+
+    Central package management does not stop in the same way. The submodule has no
+    Directory.Packages.props, so one placed here would govern its projects too.
+  -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!--
+      The one engine version: the PeachBrackets and PeachDrawing packages the library draws with,
+      and the PeachPDF the tests compare against. Exact, so that a new engine is taken by changing
+      this line and running the comparisons again, never by a restore.
+    -->
+    <PeachEngineVersion>[0.10.2]</PeachEngineVersion>
+  </PropertyGroup>
+
+</Project>

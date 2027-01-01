@@ -4,7 +4,7 @@ namespace PdfPinata.Html.Wpt;
 
 /// <summary>What is known of one directory.</summary>
 /// <param name="Tests">How many tests it has that need no script.</param>
-/// <param name="Engine">How many of those the engine passes when it draws them itself, as its own runner has it do.</param>
+/// <param name="Engine">How many of those the engine passes when it draws a screen itself, with the fonts the package is given.</param>
 /// <param name="EnginePrint">How many it passes when it draws the pages that the package gives it.</param>
 /// <param name="Shortfall">Why the package passes over 2% fewer than <paramref name="Engine"/>, where it does.</param>
 internal sealed record DirectoryRecord(int Tests, int? Engine = null, int? EnginePrint = null, string? Shortfall = null)

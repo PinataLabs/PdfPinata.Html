@@ -57,14 +57,19 @@ internal static class CssPixels
 /// <summary>The PDF that the package writes, drawn by PDFium.</summary>
 internal sealed partial class PinataRenderer(Checkout checkout) : IPageRenderer
 {
-    private readonly SelfContainedPage _pages = new(checkout);
-    private readonly HtmlDocumentRenderer _window = Renderer(checkout, PageSizes.Window, 0);
-    private readonly HtmlDocumentRenderer _print = Renderer(checkout, PageSizes.Print, PageSizes.PrintMargin);
+    private readonly TestPages _pages = new(checkout);
+    private readonly byte[] _ahem = RunFonts.Ahem(checkout);
+
+    // A renderer reads its fonts when it is made, and the tests of a folder come one after another.
+    private readonly Dictionary<(string Folder, bool Print), HtmlDocumentRenderer> _renderers = [];
 
     public async Task<Drawing> RenderAsync(string path, bool print)
     {
+        var folder = Checkout.FolderOf(path);
+        if (!_renderers.TryGetValue((folder, print), out var renderer))
+            _renderers[(folder, print)] = renderer = Renderer(folder, print);
         var document = new PdfDocument();
-        await (print ? _print : _window).RenderAsync(_pages.Read(path), document);
+        await renderer.RenderAsync(_pages.Html(path), document);
         using var file = new MemoryStream();
         document.Save(file);
         var pages = Pdfium.Render(file.ToArray(), dpi: 96 * CssPixels.Finer, print ? int.MaxValue : 1).Select(CssPixels.Sample).ToArray();
@@ -79,25 +84,37 @@ internal sealed partial class PinataRenderer(Checkout checkout) : IPageRenderer
     [GeneratedRegex(@"<(?:[0-9A-F]{4})*?0000(?:[0-9A-F]{4})*>")]
     private static partial Regex GlyphZero();
 
-    private static HtmlDocumentRenderer Renderer(Checkout checkout, XSize size, double margin)
+    private HtmlDocumentRenderer Renderer(string folder, bool print)
     {
-        var options = new HtmlRenderOptions { PageSize = size, Margins = new HtmlPageMargins(XUnit.FromPoint(margin)), EffectResolution = 96 };
+        var options = new HtmlRenderOptions
+        {
+            PageSize = print ? PageSizes.Print : PageSizes.Window,
+            Margins = new HtmlPageMargins(XUnit.FromPoint(print ? PageSizes.PrintMargin : 0)),
+            EffectResolution = 96,
+            ResourceLoader = _pages.LoadAsync,
+            BaseAddress = Checkout.AddressOf(folder + "/"),
+            // The pool ends a test that takes too long. With a limit here, every page would be drawn twice.
+            TimeLimit = Timeout.InfiniteTimeSpan,
+        };
         foreach (var font in RunFonts.Liberation)
             options.Fonts.Add(font);
-        options.Fonts.Add(RunFonts.Ahem(checkout));
+        options.Fonts.Add(_ahem);
         return new HtmlDocumentRenderer(options);
     }
 }
 
-/// <summary>The engine's own pictures, set up as the engine's own runner of these tests sets it up.</summary>
+/// <summary>
+/// The engine's own pictures. Its own runner of these tests rounds boxes and borders to whole CSS
+/// pixels, and so does this. The fonts are those the package is given, so that a font does not
+/// make the difference: its runner has Liberation Serif and Mono too, and gives a print page no margin.
+/// </summary>
 internal sealed class EngineRenderer(Checkout checkout, bool asPrint) : IPageRenderer
 {
-    private const string Origin = "http://wpt.test/";
-    private readonly SelfContainedPage _pages = new(checkout);
+    private readonly TestPages _pages = new(checkout);
 
     public async Task<Drawing> RenderAsync(string path, bool print)
     {
-        var context = new RasterRenderContext { PixelsPerPoint = asPrint ? 1 : 96.0 / 72, DocumentAddress = new Uri(Origin + path), ResourceLoader = LoadAsync };
+        var context = new RasterRenderContext { PixelsPerPoint = asPrint ? 1 : 96.0 / 72, DocumentAddress = Checkout.AddressOf(path), ResourceLoader = LoadAsync };
         foreach (var family in (string[])["Liberation Sans", "Liberation Serif", "Liberation Mono", "Arial", "Helvetica", "Times New Roman", "Times", "Courier New", "Courier"])
             foreach (var font in RunFonts.Liberation)
                 await context.AddFont(new MemoryStream(font), family);
@@ -120,7 +137,7 @@ internal sealed class EngineRenderer(Checkout checkout, bool asPrint) : IPageRen
         if (paged)
             options.PageHeightPoints = size.Height;
 
-        var source = asPrint ? _pages.Read(path) : checkout.ReadText(path)!;
+        var source = asPrint ? _pages.Html(path) : checkout.ReadText(path)!;
         using var document = await HtmlDocument.LoadAsync(source, context, options);
         using (var measuring = context.CreateCanvas(1, 1))
             await document.LayoutAsync(measuring);
@@ -155,8 +172,8 @@ internal sealed class EngineRenderer(Checkout checkout, bool asPrint) : IPageRen
     {
         if (address.Scheme == "data")
             return await HostResourceLoader.LoadAsync(address, allowNetwork: false, allowLocalFiles: false);
-        if (asPrint || address.Host != "wpt.test" || checkout.Read(Uri.UnescapeDataString(address.AbsolutePath)[1..]) is not { } content)
+        if (Checkout.PathOf(address) is not { } path || _pages.File(path, pagesAsHtml: asPrint) is not var (content, type))
             return null;
-        return new RNetworkResponse(new MemoryStream(content), new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) { ["Content-Type"] = [SelfContainedPage.ContentType(address.AbsolutePath)] });
+        return new RNetworkResponse(new MemoryStream(content), new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) { ["Content-Type"] = [type] });
     }
 }

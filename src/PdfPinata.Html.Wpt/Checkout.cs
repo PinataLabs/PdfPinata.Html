@@ -21,17 +21,30 @@ internal sealed class Checkout(string root)
 
     public static string FolderOf(string path) => path[..Math.Max(path.LastIndexOf('/'), 0)];
 
+    /// <summary>The address a renderer knows a path of the checkout by. No machine has it.</summary>
+    public static Uri AddressOf(string path) => new($"http://wpt.test/{path}");
+
+    /// <summary>The path in the checkout that an address names, or null where the address is not of the checkout.</summary>
+    public static string? PathOf(Uri address) =>
+        address is { Scheme: "http", Host: "wpt.test", IsDefaultPort: true } ? Uri.UnescapeDataString(address.AbsolutePath)[1..] : null;
+
     /// <summary>The path in the checkout that a reference in a file of the folder names.</summary>
     public static string Resolve(string folder, string reference)
     {
-        var address = new Uri(new Uri($"http://wpt.test/{folder}/"), reference.Trim());
-        return address.Host == "wpt.test" ? Uri.UnescapeDataString(address.AbsolutePath)[1..] : address.ToString();
+        var address = new Uri(AddressOf(folder + "/"), reference.Trim());
+        return PathOf(address) ?? address.ToString();
     }
 
-    public byte[]? Read(string path)
+    /// <summary>Whether the path stays in the folder, and out of what git keeps there for itself.</summary>
+    public bool Holds(string path) => FileOf(path) is not null;
+
+    public byte[]? Read(string path) => FileOf(path) is { } file && File.Exists(file) ? File.ReadAllBytes(file) : null;
+
+    private string? FileOf(string path)
     {
         var file = Path.GetFullPath(Path.Combine(_root, path));
-        return file.StartsWith(_root, StringComparison.Ordinal) && File.Exists(file) ? File.ReadAllBytes(file) : null;
+        var inGit = file.StartsWith(_root + ".git" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return file.StartsWith(_root, StringComparison.Ordinal) && !inGit ? file : null;
     }
 
     public string? ReadText(string path) => Read(path) is { } bytes ? new StreamReader(new MemoryStream(bytes)).ReadToEnd() : null;
@@ -81,7 +94,8 @@ internal sealed class Checkout(string root)
         var commit = RunGit(folder, ["rev-parse", "HEAD"]).Trim();
         if (commit != set.Commit)
             throw new StoppedException($"{folder} holds commit {commit} of web-platform-tests, and the tests are of {set.Commit}.");
-        var changed = RunGit(folder, ["status", "--porcelain"]);
+        // Asked for by name, so that neither a setting of the user nor a rule of the tests hides a file.
+        var changed = RunGit(folder, ["status", "--porcelain", "--untracked-files=all", "--ignored"]);
         if (changed.Length > 0)
             throw new StoppedException($"{folder} is not what commit {set.Commit} holds:\n{changed}");
     }

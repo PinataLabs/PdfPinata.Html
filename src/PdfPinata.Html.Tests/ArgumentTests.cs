@@ -53,6 +53,21 @@ public class ArgumentTests
         make.Should().Throw<ArgumentException>().WithMessage("The page size*");
     }
 
+    public static IEnumerable<HtmlRenderOptions> OptionsThatMakeNoSense() =>
+    [
+        new() { TimeLimit = TimeSpan.Zero }, new() { TimeLimit = TimeSpan.MaxValue }, new() { PageLimit = 0 }, new() { ImagePixelLimit = 0 },
+        new() { TotalImagePixelLimit = -1 }, new() { BaseAddress = new Uri("folder/", UriKind.Relative) },
+    ];
+
+    [Test]
+    [MethodDataSource(nameof(OptionsThatMakeNoSense))]
+    public void A_limit_that_is_not_positive_and_a_base_address_that_is_not_absolute_are_refused(HtmlRenderOptions options)
+    {
+        var make = () => new HtmlDocumentRenderer(options);
+
+        make.Should().Throw<ArgumentException>().WithParameterName("options");
+    }
+
     [Test]
     [Arguments(0)]
     [Arguments(-150)]

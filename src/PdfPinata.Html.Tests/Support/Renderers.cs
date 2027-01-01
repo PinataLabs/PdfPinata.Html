@@ -16,9 +16,15 @@ internal static class Renderers
         .Where(file => !Path.GetFileName(file).StartsWith("Vertical", StringComparison.Ordinal))
         .Order(StringComparer.Ordinal).Select(File.ReadAllBytes).ToArray();
 
-    public static HtmlRenderOptions Options()
+    public static HtmlRenderOptions Options(Func<Uri, HtmlResource>? loader = null)
     {
-        var options = new HtmlRenderOptions { PageSize = new XSize(A4Width, A4Height), Margins = new HtmlPageMargins(Margin) };
+        var options = new HtmlRenderOptions
+        {
+            PageSize = new XSize(A4Width, A4Height), Margins = new HtmlPageMargins(Margin),
+            // Many tests run at once, so on a small machine a call can wait long for its turn.
+            TimeLimit = TimeSpan.FromMinutes(10),
+            ResourceLoader = loader is null ? null : (address, _) => ValueTask.FromResult(loader(address)),
+        };
         foreach (var font in Fonts)
             options.Fonts.Add(font);
         return options;

@@ -51,9 +51,58 @@ public sealed class HtmlRenderOptions
     /// <summary>
     /// The resolution, in pixels per inch, of the pictures that stand in for what a PDF cannot
     /// draw as shapes: a blur, as in a soft shadow, a filter that mixes colours, and a conic
-    /// gradient. 150 by default. A higher value makes those sharper and the file larger. A picture
-    /// that would have more than 64 million pixels, or more than 16,384 along a side, is made at a
-    /// lower resolution.
+    /// gradient. 150 by default. A higher value makes those sharper and the file larger.
     /// </summary>
+    /// <remarks>
+    /// A picture is made at a lower resolution where it would have more than 64 million pixels, more
+    /// than 16,384 along a side, or more than <see cref="ImagePixelLimit"/>. It is also where that
+    /// many pixels for every level of elements in the HTML would pass
+    /// <see cref="TotalImagePixelLimit"/>, because each level can have a picture in the one before. At
+    /// the default limits, an A4 page is drawn at 150 pixels per inch in HTML up to 45 levels deep.
+    /// </remarks>
     public double EffectResolution { get; init; } = 150;
+
+    /// <summary>
+    /// Loads what the HTML refers to and does not carry in a <c>data:</c> URI. It is asked for each
+    /// address and may refuse it. Without one, the default, nothing is read from a file or the
+    /// network, and every such reference is refused.
+    /// </summary>
+    public HtmlResourceLoader? ResourceLoader { get; init; }
+
+    /// <summary>
+    /// The absolute address the relative references in the HTML start from, where the HTML has no
+    /// <c>base</c> element. Without one, the default, the loader is not asked for them.
+    /// </summary>
+    public Uri? BaseAddress { get; init; }
+
+    /// <summary>
+    /// How long a call may take. 30 seconds by default.
+    /// <see cref="Timeout.InfiniteTimeSpan"/> is no limit.
+    /// </summary>
+    /// <remarks>
+    /// On a fast desktop machine a plain table of 100 pages takes about 10 seconds, and one of 300
+    /// pages about 40. The limit ends the call and not the work: the layout engine cannot be
+    /// interrupted, so its thread can work on after the call has ended, with some HTML for minutes.
+    /// </remarks>
+    public TimeSpan TimeLimit { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How many pages the HTML may make. 1000 by default.</summary>
+    public int PageLimit { get; init; } = 1000;
+
+    /// <summary>
+    /// How many pixels one image may have, by the size its header gives. 50 million by default. A
+    /// pixel takes 4 bytes, and several times that for a moment while it is decoded.
+    /// </summary>
+    public long ImagePixelLimit { get; init; } = 50_000_000;
+
+    /// <summary>
+    /// How many pixels the images of one call may have together, with the pictures its effects are
+    /// drawn as. 100 million by default, which is also 46 whole A4 pages of effects at the default
+    /// <see cref="EffectResolution"/>.
+    /// </summary>
+    /// <remarks>
+    /// An image used twice counts once, and each time an image or a tile of a background is drawn
+    /// counts as 256 pixels more.
+    /// </remarks>
+    public long TotalImagePixelLimit { get; init; } = 100_000_000;
 }

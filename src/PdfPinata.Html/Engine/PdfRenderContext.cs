@@ -55,9 +55,11 @@ internal sealed class PdfRenderContext : RenderContext
     private readonly string[][] _marginBoxFamilies;
 
     private readonly string _html;
+    private readonly DocumentResources _resources;
 
-    private PdfRenderContext(FontLibrary fonts, string html)
+    private PdfRenderContext(FontLibrary fonts, string html, DocumentResources resources)
     {
+        _resources = resources;
         _fonts = fonts;
         _html = html;
         _marginBoxFamilies = MarginBoxFamilies.ListsIn(html).ToArray();
@@ -71,9 +73,9 @@ internal sealed class PdfRenderContext : RenderContext
         }
     }
 
-    public static async ValueTask<PdfRenderContext> CreateAsync(FontLibrary fonts, string html)
+    public static async ValueTask<PdfRenderContext> CreateAsync(FontLibrary fonts, string html, DocumentResources resources)
     {
-        var context = new PdfRenderContext(fonts, html);
+        var context = new PdfRenderContext(fonts, html, resources);
         foreach (var (family, file) in fonts.Files)
         {
             await context._typefaces.AddFont(new MemoryStream(file), context.NameInFontSet(family)).ConfigureAwait(false);
@@ -107,14 +109,13 @@ internal sealed class PdfRenderContext : RenderContext
     public override string GetCssMediaType(IEnumerable<string> mediaTypesAvailable) =>
         mediaTypesAvailable.Contains("print") ? "print" : "all";
 
-    public override ValueTask<RNetworkResponse?> GetResourceStream(Uri uri) =>
-        uri is { IsAbsoluteUri: true, Scheme: "data" }
-            ? HostResourceLoader.LoadAsync(uri, allowNetwork: false, allowLocalFiles: false)
-            : default;
+    public override Uri BaseUri => _resources.BaseAddress;
+
+    public override ValueTask<RNetworkResponse?> GetResourceStream(Uri uri) => _resources.LoadAsync(uri);
 
     protected override PaintColor GetColorInt(string colorName) => _typefaces.GetColor(colorName);
 
-    protected override Image ImageFromStreamInt(Stream memoryStream) => PdfImage.Decode(memoryStream);
+    protected override Image ImageFromStreamInt(Stream memoryStream) => _resources.DecodeImage(memoryStream);
 
     /// <summary>
     /// Adds a font of an <c>@font-face</c> rule. Its face is made here, from its own bytes, because
@@ -177,11 +178,23 @@ internal sealed class PdfRenderContext : RenderContext
                     && (presentation == EmojiPresentation.NoPreference || font.MatchesEmojiPresentation(codepoint, presentation)));
 
     // The engine asks this of the families a piece of HTML text names, there or not, which is how a missing one is seen.
-    protected override bool FamilyHasExplicitUnicodeRangesInt(string family) =>
-        Note(family) && _typefaces.FamilyHasExplicitUnicodeRanges(NameInFontSet(Standing(family)));
+    protected override bool FamilyHasExplicitUnicodeRangesInt(string family)
+    {
+        ThrowIfStopped();
+        return Note(family) && _typefaces.FamilyHasExplicitUnicodeRanges(NameInFontSet(Standing(family)));
+    }
+
+    /// <summary>Ends a call that is over. The engine has no way to be stopped, so what it asks for often calls this.</summary>
+    public void ThrowIfStopped() => _resources.ThrowIfFailed();
+
+    public void CountPicture(RasterSurface picture) => _resources.CountPicture((long)picture.Width * picture.Height);
+
+    /// <summary>A background can repeat a tile millions of times, and the page has an entry for each.</summary>
+    public void CountPlacing() => _resources.CountPicture(DocumentResources.PixelsForAPlacing);
 
     public XFontFace FaceOf(Typeface typeface)
     {
+        ThrowIfStopped();
         if (_fonts.TryGetFace(typeface, out var face) || _facesOfThisCall.TryGetValue(typeface.ContentHash, out face))
             return face;
         if (!_fonts.UseSystemFonts)

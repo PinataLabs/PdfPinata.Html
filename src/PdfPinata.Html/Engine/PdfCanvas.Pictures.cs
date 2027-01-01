@@ -11,11 +11,16 @@ internal sealed partial class PdfCanvas
 {
     protected override bool SupportsLayerEffects => true;
 
-    public override RasterRegion? BeginRasterSurface(Rect layoutBounds, double? dpiOverride = null) =>
-        document is null
-            ? null
-            : RasterSurfaceFactory.Create(context, PixelsPerPoint, layoutBounds, dpiOverride ?? context.RasterizationDpi, context.MaxRasterPixels,
-                TransformScale, _transform);
+    public override RasterRegion? BeginRasterSurface(Rect layoutBounds, double? dpiOverride = null)
+    {
+        if (document is null)
+            return null;
+        var picture = RasterSurfaceFactory.Create(context, PixelsPerPoint, layoutBounds, dpiOverride ?? context.RasterizationDpi, context.MaxRasterPixels,
+            TransformScale, _transform);
+        if (picture is not null)
+            context.CountPicture(picture.Surface);
+        return picture;
+    }
 
     public override void DrawRaster(RasterSurface surface)
     {

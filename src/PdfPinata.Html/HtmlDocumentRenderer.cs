@@ -25,12 +25,13 @@ public sealed class HtmlDocumentRenderer
     private readonly FontLibrary _fonts;
     private readonly XSize _pageSize;
     private readonly HtmlPageMargins _margins;
+    private readonly double _effectResolution;
 
     /// <summary>Makes a renderer.</summary>
     /// <param name="options">The page and fonts to render with, or <see langword="null"/> for the defaults.</param>
     /// <exception cref="ArgumentException">
-    /// The page size is not positive, a margin is negative, the fallback family is blank, or a font
-    /// is not a font file that can be read. The message says which.
+    /// The page size or the effect resolution is not positive, a margin is negative, the fallback
+    /// family is blank, or a font is not a font file that can be read. The message says which.
     /// </exception>
     public HtmlDocumentRenderer(HtmlRenderOptions? options = null)
     {
@@ -41,6 +42,9 @@ public sealed class HtmlDocumentRenderer
             throw new ArgumentException("The page size has to be positive.", nameof(options));
         if (new[] { _margins.Top, _margins.Right, _margins.Bottom, _margins.Left }.Any(margin => !(margin.Point >= 0 && double.IsFinite(margin.Point))))
             throw new ArgumentException("A page margin cannot be negative.", nameof(options));
+        _effectResolution = options.EffectResolution;
+        if (!(_effectResolution > 0 && double.IsFinite(_effectResolution)))
+            throw new ArgumentException("The effect resolution has to be positive.", nameof(options));
         if (options.FallbackFamily is { } fallback && string.IsNullOrWhiteSpace(fallback))
             throw new ArgumentException("The fallback family cannot be blank.", nameof(options));
         _fonts = FontLibrary.Read(options.Fonts, options.UseSystemFonts, options.FallbackFamily);
@@ -93,6 +97,7 @@ public sealed class HtmlDocumentRenderer
     private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, CancellationToken cancellationToken)
     {
         var context = await PdfRenderContext.CreateAsync(_fonts, html).ConfigureAwait(false);
+        context.RasterizationDpi = _effectResolution;
         using var layout = await HtmlDocument.LoadAsync(html, context, new HtmlDocumentOptions
         {
             PageWidthPoints = _pageSize.Width,

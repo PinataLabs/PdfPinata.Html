@@ -1,0 +1,23 @@
+using PeachDrawing;
+using PeachDrawing.Core;
+
+namespace PdfPinata.Html.Engine;
+
+/// <content>
+/// What a PDF has no operator for: a blur, a filter that mixes colours, a conic gradient. The engine
+/// paints these as pixels, at the resolution the options give, and the canvas places the picture.
+/// </content>
+internal sealed partial class PdfCanvas
+{
+    protected override bool SupportsLayerEffects => true;
+
+    public override RasterRegion? BeginRasterSurface(Rect layoutBounds, double? dpiOverride = null) =>
+        document is null
+            ? null
+            : RasterSurfaceFactory.Create(context, PixelsPerPoint, layoutBounds, dpiOverride ?? context.RasterizationDpi, context.MaxRasterPixels,
+                TransformScale, _transform);
+
+    public override void DrawRaster(RasterSurface surface) => Place(PdfImage.From(surface), surface.LayoutRect);
+
+    protected override void ApplyLayerEffects(RasterSurface surface, IReadOnlyList<LayerEffect> effects) => RasterLayerEffects.Apply(surface, effects);
+}

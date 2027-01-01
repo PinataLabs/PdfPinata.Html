@@ -26,6 +26,14 @@ internal sealed class PdfPath : GraphicsPath
     {
     }
 
+    public Rect Bounds()
+    {
+        var points = Flatten(0.1).SelectMany(contour => contour.Points).ToList();
+        return points.Count == 0
+            ? default
+            : Rect.FromLTRB(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
+    }
+
     public XGraphicsPath ToXPath()
     {
         var path = new XGraphicsPath { FillMode = FillMode == FillMode.EvenOdd ? XFillMode.Alternate : XFillMode.Winding };

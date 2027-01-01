@@ -27,7 +27,13 @@ internal sealed partial class PdfCanvas
     public override void DrawRectangle(Brush brush, double x, double y, double width, double height)
     {
         if (ToXBrush(brush) is { } fill)
+        {
             graphics.DrawRectangle(fill, x, y, width, height);
+            return;
+        }
+        var area = new XGraphicsPath();
+        area.AddRectangle(x, y, width, height);
+        FillWithPicture(brush, area, new Rect(x, y, width, height));
     }
 
     public override void DrawPath(Pen pen, GraphicsPath path)
@@ -38,14 +44,45 @@ internal sealed partial class PdfCanvas
 
     public override void DrawPath(Brush brush, GraphicsPath path)
     {
+        var area = ((PdfPath)path).ToXPath();
         if (ToXBrush(brush) is { } fill)
-            graphics.DrawPath(fill, ((PdfPath)path).ToXPath());
+            graphics.DrawPath(fill, area);
+        else
+            FillWithPicture(brush, area, ((PdfPath)path).Bounds());
     }
 
     public override void DrawPolygon(Brush brush, PaintPoint[] points)
     {
+        if (points.Length == 0)
+            return;
+        var corners = Array.ConvertAll(points, p => new XPoint(p.X, p.Y));
         if (ToXBrush(brush) is { } fill)
-            graphics.DrawPolygon(fill, Array.ConvertAll(points, p => new XPoint(p.X, p.Y)), XFillMode.Winding);
+        {
+            graphics.DrawPolygon(fill, corners, XFillMode.Winding);
+            return;
+        }
+        var area = new XGraphicsPath { FillMode = XFillMode.Winding };
+        area.AddPolygon(corners);
+        FillWithPicture(brush, area, Rect.FromLTRB(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y)));
+    }
+
+    /// <summary>
+    /// Fills an area with a conic gradient. PdfPinata has no brush for one (PinataLabs/PdfPinata#672),
+    /// so the engine paints the gradient as a picture, and the area cuts the picture to its shape.
+    /// A tile or a hatch is not drawn.
+    /// </summary>
+    private void FillWithPicture(Brush brush, XGraphicsPath area, Rect bounds)
+    {
+        if (brush is not ConicGradientBrush || BeginRasterSurface(bounds) is not { } picture)
+            return;
+        using (picture)
+        {
+            picture.Graphics.DrawRectangle(brush, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            graphics.Save();
+            graphics.IntersectClip(area);
+            DrawRaster(picture.Surface);
+            graphics.Restore();
+        }
     }
 
     public override void DrawImage(Image image, Rect destRect) => Place(image, destRect);
@@ -78,7 +115,10 @@ internal sealed partial class PdfCanvas
         }
     }
 
-    /// <summary>Null for a paint that is not drawn yet: a conic gradient, a tile or a hatch.</summary>
+    /// <summary>
+    /// Null for a paint PdfPinata has no brush for: a conic gradient, which <see cref="FillWithPicture"/>
+    /// draws, and a tile or a hatch, which are not drawn yet.
+    /// </summary>
     private static XBrush? ToXBrush(Brush brush) => brush switch
     {
         SolidBrush solid => new XSolidBrush(ToXColor(solid.PaintColor)),

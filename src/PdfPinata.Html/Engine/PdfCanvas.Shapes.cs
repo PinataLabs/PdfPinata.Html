@@ -107,6 +107,7 @@ internal sealed partial class PdfCanvas
 
     private void Place(Image image, Rect destRect)
     {
+        TakeContentBox();
         context.CountPlacing();
         switch (image)
         {

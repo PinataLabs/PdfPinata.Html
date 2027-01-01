@@ -10,6 +10,7 @@ public class ImageTests
     private const string HalfRedPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFklEQVR4nGP4z8DwH4QZoIAJxiBeAAD+EgQDRDdU0AAAAABJRU5ErkJggg==";
 
     private const string RedPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+    private const string GreenPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mNg+M8AAAICAQBF9FLUAAAAAElFTkSuQmCC";
 
     /// <summary>
     /// The page has margins of 40 points, so the blue box is at 40 to 160 across and 40 to 120 down,
@@ -77,19 +78,32 @@ public class ImageTests
         ShouldBeNear(page.BoundsOf((0, 0, 255)), (507, 516, left + 205 + (int)Math.Round(edge * 10), top + 205 + (int)Math.Round(edge * 10)));
     }
 
+    /// <summary>Content that is missing leaves the mark of its box behind, and the mark belongs to nothing else.</summary>
     [Test]
-    public async Task An_image_does_not_move_what_is_drawn_after_it()
+    [Arguments("""<img src="data:image/png;base64,AAAA" alt="" style="left: 10.7pt; top: 11.6pt"><i style="left: 50.7pt; top: 11.6pt; overflow: hidden; background: #f00"></i>""", 907, 516)]
+    [Arguments("""<img src="data:image/png;base64,AAAA" style="left: 10.7pt; top: 11.6pt; width: 40pt; height: 40pt"><i style="left: 20pt; top: 20pt; background: url({red}) 0 0 / 20pt 20pt"></i>""", 600, 600)]
+    [Arguments("""<object data="data:image/png;base64,AAAA" style="left: 10.7pt; top: 11.6pt; width: 40pt; height: 40pt"><i style="position: static; display: block; background: url({red}) 0 0 / 20pt 20pt"></i></object>""", 507, 516)]
+    public async Task What_is_drawn_after_content_that_is_missing_is_not_moved(string html, int left, int top)
     {
-        var page = await RenderFineAsync(Filled("""
-            <style>* { margin: 0 } img, i { position: absolute; width: 20pt; height: 20pt }</style>
-            <img src="data:image/png;base64,AAAA" alt="" style="left: 10.7pt; top: 11.6pt">
-            <i style="left: 50.7pt; top: 11.6pt; overflow: hidden; background: #f00"></i>
-            """));
+        var page = await RenderFineAsync("<style>* { margin: 0 } img, object, i { position: absolute; width: 20pt; height: 20pt }</style>" + Filled(html));
 
-        ShouldBeNear(page.BoundsOf((255, 0, 0)), (907, 516, 1107, 716));
+        ShouldBeNear(page.BoundsOf((255, 0, 0)), (left, top, left + 200, top + 200));
     }
 
-    private static string Filled(string html) => html.Replace("{red}", RedPng).Replace("{svg}", RedSvg.Replace("#", html.Contains("svg+xml") ? "%23" : "#"));
+    /// <summary>The mark is a background in the style sheet of the package, and must change no background of the document.</summary>
+    [Test]
+    public async Task A_background_image_of_the_document_on_an_image_is_repeated_from_its_padding_box()
+    {
+        var page = await RenderFineAsync(Filled("""
+            <div style="position: absolute; left: 10.7pt; top: 11.6pt">
+              <img src="{red}" style="display: block; width: 20pt; height: 20pt; padding: 5pt; background-image: url({green})">
+            </div>
+            """));
+
+        ShouldBeNear(page.BoundsOf((0, 255, 0)), (507, 516, 807, 816));
+    }
+
+    private static string Filled(string html) => html.Replace("{red}", RedPng).Replace("{green}", GreenPng).Replace("{svg}", RedSvg.Replace("#", html.Contains("svg+xml") ? "%23" : "#"));
 
     private static async Task<PageImage> RenderFineAsync(string html) =>
         Pdfium.Render(await Renderers.RenderAsync("<style>body { margin: 0 }</style>" + html), Fine).Should().ContainSingle().Subject;

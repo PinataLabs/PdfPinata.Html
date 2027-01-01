@@ -11,8 +11,10 @@ namespace PdfPinata.Html.Engine;
 /// </content>
 internal sealed partial class PdfCanvas
 {
+    // The mark is the second layer. A document that sets one background-image of its own has one layer, which keeps the
+    // origin and the repeat that CSS gives it.
     public const string ContentBoxRule =
-        "img, svg, object, embed, iframe, video, canvas { background: radial-gradient(farthest-side, rgb(1 2 3 / 0), rgb(3 2 1 / 0)) content-box border-box no-repeat }";
+        "img, svg, object, embed, iframe, video { background: none, radial-gradient(farthest-side, rgb(1 2 3 / 0), rgb(3 2 1 / 0)) content-box border-box no-repeat }";
 
     private static readonly PaintColor MarkStart = PaintColor.FromArgb(0, 1, 2, 3), MarkEnd = PaintColor.FromArgb(0, 3, 2, 1);
 
@@ -27,21 +29,27 @@ internal sealed partial class PdfCanvas
         return true;
     }
 
-    private Rect InContentBox(Rect drawn)
+    /// <summary>
+    /// The engine draws the content as the first image or the first clip to a rectangle after the mark. So the mark
+    /// ends there, and at a transform, whether or not it is used: content that is missing leaves it to nothing else.
+    /// </summary>
+    private Rect? TakeContentBox()
     {
-        if (_contentBox is not { } box || !IsIn(Rounded(box), drawn))
-            return drawn;
+        var box = _contentBox;
         _contentBox = null;
-        return new Rect(drawn.X + box.X - Math.Floor(box.X), drawn.Y + box.Y - Math.Floor(box.Y), drawn.Width, drawn.Height);
+        return box;
     }
+
+    private Rect InContentBox(Rect drawn) =>
+        TakeContentBox() is { } box && IsIn(Rounded(box), drawn)
+            ? new Rect(drawn.X + box.X - Math.Floor(box.X), drawn.Y + box.Y - Math.Floor(box.Y), drawn.Width, drawn.Height)
+            : drawn;
 
     /// <summary>The engine draws some content under a clip to its rounded box, and all of it moves with the clip.</summary>
     private void MoveToContentBox(Rect clip)
     {
-        if (_contentBox is not { } box || !IsIn(Rounded(box), clip) || !IsIn(clip, Rounded(box)))
-            return;
-        _contentBox = null;
-        graphics.TranslateTransform(box.X - clip.X, box.Y - clip.Y);
+        if (TakeContentBox() is { } box && IsIn(Rounded(box), clip) && IsIn(clip, Rounded(box)))
+            graphics.TranslateTransform(box.X - clip.X, box.Y - clip.Y);
     }
 
     private static Rect Rounded(Rect box) => new(Math.Floor(box.X), Math.Floor(box.Y), box.Width, box.Height);

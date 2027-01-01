@@ -35,20 +35,31 @@ public class EngineFaultTests
             .Should().BeGreaterThanOrEqualTo(3 * PixelsInAPointOfAFinePage, TheAdviceFails);
     }
 
+    private const string TheEngineNoLongerRounds = "the engine no longer rounds the place of an image, so take out PdfCanvas.ContentBox.cs and what calls it, and the fault out of docs/browser-comparison.md and out of this class";
+    private const string Svg = """<svg viewBox="0 0 20 20" style="display: block; width: 20pt; height: 20pt; {0}"><rect width="20" height="20" fill="#f00"/></svg>""";
+    private const string Png = """<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC" style="display: block; width: 20pt; height: 20pt; {0}">""";
+
     /// <summary>A <c>background</c> of its own takes away the mark by which the package finds the box of an image.</summary>
     [Test]
     public async Task An_image_with_a_background_of_its_own_is_moved_and_one_with_a_background_colour_is_not()
     {
-        (await LeftOfTheImageAsync("background: none")).Should().Be(10 * PixelsInAPointOfAFinePage,
-            "the engine no longer rounds the place of an image, so take out PdfCanvas.ContentBox.cs and what calls it, and the fault out of docs/browser-comparison.md and out of this test");
-        (await LeftOfTheImageAsync("background-color: #eee")).Should().Be(43, TheAdviceFails);
+        (await LeftOfTheImageAsync(Svg, "background: none")).Should().Be(10 * PixelsInAPointOfAFinePage, TheEngineNoLongerRounds);
+        (await LeftOfTheImageAsync(Svg, "background-color: #eee")).Should().Be(43, TheAdviceFails);
     }
 
-    private static async Task<int> LeftOfTheImageAsync(string style) =>
+    /// <summary>The engine turns the image after it draws the mark, and the package does not follow the turn.</summary>
+    [Test]
+    public async Task An_image_that_image_orientation_turns_stays_where_the_engine_puts_it()
+    {
+        (await LeftOfTheImageAsync(Png, "image-orientation: 180deg")).Should().Be(10 * PixelsInAPointOfAFinePage, TheEngineNoLongerRounds);
+        (await LeftOfTheImageAsync(Png, "image-orientation: none")).Should().Be(43);
+    }
+
+    private static async Task<int> LeftOfTheImageAsync(string image, string style) =>
         Pdfium.Render(await Renderers.RenderAsync($$"""
             <style>@page { size: 100pt 100pt; margin: 0 } body { margin: 0 }</style>
-            <div style="margin-left: 10.75pt"><svg viewBox="0 0 20 20" style="display: block; width: 20pt; height: 20pt; {{style}}"><rect width="20" height="20" fill="#35a0b8"/></svg></div>
-            """), Dpi * PixelsInAPointOfAFinePage)[0].BoundsOf((0x35, 0xa0, 0xb8))!.Value.Left;
+            <div style="margin-left: 10.75pt">{{string.Format(image, style)}}</div>
+            """), Dpi * PixelsInAPointOfAFinePage)[0].BoundsOf((255, 0, 0))!.Value.Left;
 
     private static async Task<int> HeightOfTheNumberAboveTheLineAsync(string style)
     {

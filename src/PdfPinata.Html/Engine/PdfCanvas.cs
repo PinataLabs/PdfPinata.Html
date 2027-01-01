@@ -58,6 +58,7 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
 
     public override void PushTransform(Matrix3x2 matrix)
     {
+        TakeContentBox();
         graphics.Save();
         graphics.MultiplyTransform(ToXMatrix(matrix));
         _outerTransforms.Push(_transform);

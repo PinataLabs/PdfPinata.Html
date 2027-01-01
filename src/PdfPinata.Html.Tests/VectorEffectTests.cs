@@ -215,6 +215,8 @@ public class VectorEffectTests
     [Arguments(Readers.Ghostscript, "#f00 99%, #00f 101%")]
     [Arguments(Readers.Pdfium, "#f00, #f00 250%, #00f 250%")]
     [Arguments(Readers.Ghostscript, "#f00, #f00 250%, #00f 250%")]
+    [Arguments(Readers.Pdfium, "#f00 99.8%, #00f 99.9%")]
+    [Arguments(Readers.Ghostscript, "#f00 99.8%, #00f 99.9%")]
     public async Task A_radial_gradient_is_its_last_colour_beyond_its_last_stop(string reader, string stops)
     {
         var page = await PageOfShapesAsync(reader, Box($"background: radial-gradient(circle 10pt, {stops})"));

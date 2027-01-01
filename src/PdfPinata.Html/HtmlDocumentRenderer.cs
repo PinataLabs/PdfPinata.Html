@@ -120,7 +120,7 @@ public sealed class HtmlDocumentRenderer
                 added.Add(page);
                 page.Width = XUnit.FromPoint(laidOut.WidthPoints);
                 page.Height = XUnit.FromPoint(laidOut.HeightPoints);
-                using var canvas = new PdfCanvas(context, XGraphics.FromPdfPage(page), laidOut.WidthPoints, laidOut.HeightPoints);
+                using var canvas = new PdfCanvas(context, document, XGraphics.FromPdfPage(page), laidOut.WidthPoints, laidOut.HeightPoints);
                 await layout.PaintPageAsync(laidOut.Index, canvas).ConfigureAwait(false);
             }
         }

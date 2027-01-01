@@ -48,14 +48,7 @@ internal sealed partial class PdfCanvas
             graphics.DrawPolygon(fill, Array.ConvertAll(points, p => new XPoint(p.X, p.Y)), XFillMode.Winding);
     }
 
-    public override void DrawImage(Image image, Rect destRect)
-    {
-        if (image is not PdfImage decoded)
-            return;
-        var drawn = decoded.XImage;
-        drawn.Interpolate = image.Interpolate;
-        graphics.DrawImage(drawn, ToXRect(destRect));
-    }
+    public override void DrawImage(Image image, Rect destRect) => Place(image, destRect);
 
     public override void DrawImage(Image image, Rect destRect, Rect srcRect)
     {
@@ -64,13 +57,104 @@ internal sealed partial class PdfCanvas
         var (scaleX, scaleY) = (destRect.Width / srcRect.Width, destRect.Height / srcRect.Height);
         graphics.Save();
         graphics.IntersectClip(ToXRect(destRect));
-        DrawImage(image, new Rect(destRect.X - srcRect.X * scaleX, destRect.Y - srcRect.Y * scaleY, image.Width * scaleX, image.Height * scaleY));
+        Place(image, new Rect(destRect.X - srcRect.X * scaleX, destRect.Y - srcRect.Y * scaleY, image.Width * scaleX, image.Height * scaleY));
         graphics.Restore();
     }
 
-    /// <summary>Null for a paint that is not drawn yet: a gradient, a pattern or a hatch.</summary>
-    private static XSolidBrush? ToXBrush(Brush brush) =>
-        brush is SolidBrush solid ? new XSolidBrush(ToXColor(solid.PaintColor)) : null;
+    private void Place(Image image, Rect destRect)
+    {
+        switch (image)
+        {
+            case PdfTile tile:
+                // A form is at least a point wide and high, and a tile can be smaller. So the tile's own size sets the scale.
+                graphics.DrawImage(tile.Form, destRect.X, destRect.Y, tile.Form.PointWidth * destRect.Width / tile.Width,
+                    tile.Form.PointHeight * destRect.Height / tile.Height);
+                break;
+            case PdfImage decoded:
+                var drawn = decoded.XImage;
+                drawn.Interpolate = image.Interpolate;
+                graphics.DrawImage(drawn, ToXRect(destRect));
+                break;
+        }
+    }
+
+    /// <summary>Null for a paint that is not drawn yet: a conic gradient, a tile or a hatch.</summary>
+    private static XBrush? ToXBrush(Brush brush) => brush switch
+    {
+        SolidBrush solid => new XSolidBrush(ToXColor(solid.PaintColor)),
+        LinearGradientBrush { Stops.Count: > 0 } linear => ToXBrush(linear),
+        RadialGradientBrush { Stops.Count: > 0, RadiusX: > 0, RadiusY: > 0 } radial => ToXBrush(radial),
+        _ => null,
+    };
+
+    private static XLinearGradientBrush ToXBrush(LinearGradientBrush linear)
+    {
+        var (from, to, stops) = ToXStops(linear.Stops, earliest: double.NegativeInfinity);
+        return new XLinearGradientBrush(Along(from), Along(to), stops)
+        {
+            ExtendLeft = true, ExtendRight = true, Repeat = linear.Spread == GradientSpread.Repeat,
+        };
+
+        XPoint Along(double line) =>
+            new(linear.Start.X + (linear.End.X - linear.Start.X) * line, linear.Start.Y + (linear.End.Y - linear.Start.Y) * line);
+    }
+
+    /// <summary>
+    /// PdfPinata's radial gradient runs between two circles. An ellipse is the circle of its
+    /// horizontal radius, squashed towards the line through its centre.
+    /// </summary>
+    private static XRadialGradientBrush ToXBrush(RadialGradientBrush radial)
+    {
+        var squash = radial.RadiusY / radial.RadiusX;
+        var focus = new XPoint(radial.Focus.X, radial.Center.Y + (radial.Focus.Y - radial.Center.Y) / squash);
+        var toEllipse = new XMatrix(1, 0, 0, squash, 0, radial.Center.Y * (1 - squash));
+        // A circle has no radius below none, so the gradient starts at the start of its line.
+        var (_, to, stops) = ToXStops(radial.Stops, earliest: 0);
+        var outer = new XPoint(focus.X + (radial.Center.X - focus.X) * to, focus.Y + (radial.Center.Y - focus.Y) * to);
+        return new XRadialGradientBrush(focus, outer, radial.FocusRadius, radial.FocusRadius + (radial.RadiusX - radial.FocusRadius) * to, stops)
+        {
+            ExtendLeft = true, ExtendRight = true, Repeat = radial.Spread == GradientSpread.Repeat,
+            Transform = radial.Transform is { } own ? toEllipse * ToXMatrix(own) : toEllipse,
+        };
+    }
+
+    /// <summary>
+    /// The stops, and the part of the gradient's line they are spread along. CSS lets a stop lie
+    /// before the start of the line or after its end, and PdfPinata does not. So the part reaches as
+    /// far as the stops do, and each stop is placed along the part. Stops before
+    /// <paramref name="earliest"/> are left out, and the part starts there with the colour the
+    /// gradient has there. PdfPinata also refuses a stop before the one it follows, and a list of one.
+    /// </summary>
+    private static (double From, double To, List<XGradientStop> Stops) ToXStops(IReadOnlyList<GradientStop> stops, double earliest)
+    {
+        var from = Math.Max(Math.Min(stops[0].Position, 0), earliest);
+        var to = Math.Max(stops[^1].Position, 1);
+        var converted = new List<XGradientStop>(stops.Count + 1);
+        var at = 0.0;
+        for (var i = 0; i < stops.Count; i++)
+        {
+            var (stop, colour) = (stops[i], ToXColor(stops[i].PaintColor));
+            if (stop.Position < from && i + 1 < stops.Count)
+            {
+                var next = stops[i + 1];
+                if (next.Position <= from)
+                    continue;
+                colour = Between(colour, ToXColor(next.PaintColor), (from - stop.Position) / (next.Position - stop.Position));
+            }
+            at = Math.Max(at, Math.Clamp((stop.Position - from) / (to - from), 0, 1));
+            converted.Add(new XGradientStop(colour, at));
+        }
+        if (converted.Count == 1)
+            converted.Add(converted[0]);
+        return (from, to, converted);
+    }
+
+    private static XColor Between(XColor first, XColor second, double share)
+    {
+        return XColor.FromArgb(Mixed(first.A * 255, second.A * 255), Mixed(first.R, second.R), Mixed(first.G, second.G), Mixed(first.B, second.B));
+
+        int Mixed(double one, double other) => (int)Math.Round(one + (other - one) * share);
+    }
 
     private static XPen? ToXPen(Pen pen)
     {

@@ -24,6 +24,32 @@ These faults are in PeachBrackets 0.10.2. [The comparison with a browser](browse
 - **An image whose style sets `background` can be drawn up to one point away from its box.** `background-image` and the other background properties can do this too, but not `background-color`. Set only `background-color`, or put the background on a box around the image.
 - **`border-radius` on an `<img>` does nothing.** Put the image in a box with the radius and `overflow: hidden`.
 - **`padding: 0` does not remove the indent of a list.** Set `margin: 0` too.
+- **A `repeating-radial-gradient()` can repeat at the wrong length outside its radius.** This occurs if its first stop is not at the middle and its radius is too small to show where two repeats start. Give it a larger radius, with its stops as lengths and not percentages. The rings stay the same:
+
+  ```css
+  /* The repeat is 16pt, and only the one at 6pt starts inside the radius. */
+  background: repeating-radial-gradient(circle 20pt at left, #f00 6pt 14pt, #00f 14pt 22pt);
+
+  /* These start at 6pt, 22pt, 38pt and so on. */
+  background: repeating-radial-gradient(circle 100pt at left, #f00 6pt 14pt, #00f 14pt 22pt);
+  ```
+
+- **An SVG `radialGradient` with `spreadMethod="repeat"` or `"reflect"` has its rings in the wrong places if `fx` or `fy` is not at the centre.** Write enough rings into one circle, and leave out `spreadMethod`. For two rings, double `r`, move the centre twice as far from the focus, and halve the offsets of the stops. For `"reflect"`, write the second ring backwards:
+
+  ```html
+  <!-- The second ring is in the wrong place. -->
+  <radialGradient id="a" gradientUnits="userSpaceOnUse" cx="50" cy="25" r="30" fx="30" spreadMethod="repeat">
+    <stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/>
+  </radialGradient>
+
+  <!-- Both rings are right. -->
+  <radialGradient id="b" gradientUnits="userSpaceOnUse" cx="70" cy="25" r="60" fx="30">
+    <stop offset="0" stop-color="red"/><stop offset=".5" stop-color="blue"/>
+    <stop offset=".5" stop-color="red"/><stop offset="1" stop-color="blue"/>
+  </radialGradient>
+  ```
+
+The package cannot correct these two. The engine writes the repeats out before the package gets the gradient, and it gives the same list for gradients that a browser draws differently.
 
 ## Faults and gaps of the package
 
@@ -32,7 +58,6 @@ Each has an issue, which says more.
 - Text that you copy or extract follows the order in which the page is painted. So a table or a list can come before the text around it ([issue 10](https://github.com/PinataLabs/PdfPinata.Html/issues/10)).
 - Some missing font families are not reported, such as one that only an SVG drawing names ([issue 12](https://github.com/PinataLabs/PdfPinata.Html/issues/12)).
 - A WOFF2 font in `@font-face` is skipped in a browser, and nothing says so ([issue 16](https://github.com/PinataLabs/PdfPinata.Html/issues/16)).
-- A repeating radial gradient whose last stop is inside its radius repeats at the wrong length ([issue 17](https://github.com/PinataLabs/PdfPinata.Html/issues/17)).
 - The glyphs of a colour font are not drawn, and nothing says so ([issue 22](https://github.com/PinataLabs/PdfPinata.Html/issues/22)).
 - A small background image that repeats over a page can pass `TotalImagePixelLimit`, and the call fails. Each tile counts as at least 256 pixels. Use `background-color` for a plain colour, or a larger image ([issue 24](https://github.com/PinataLabs/PdfPinata.Html/issues/24)).
 - A frame whose address is an image that your loader gives shows the bytes of the image as text. Use `<img>` ([issue 25](https://github.com/PinataLabs/PdfPinata.Html/issues/25)).

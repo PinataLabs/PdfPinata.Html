@@ -9,7 +9,7 @@ namespace PdfPinata.Html.Engine;
 /// Draws what the engine paints onto a page, or onto a tile. A canvas that only measures has no
 /// document, so it makes no tile and no picture of an effect.
 /// </summary>
-internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? document, XGraphics graphics, double width, double height)
+internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? document, XGraphics target, double width, double height)
     : Canvas(context, new Rect(0, 0, width, height))
 {
     private readonly Stack<Matrix3x2> _outerTransforms = [];
@@ -27,47 +27,48 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
     public override void PushClip(Rect rect)
     {
         _clipStack.Push(rect);
-        graphics.Save();
+        Graphics.Save();
         MoveToContentBox(rect);
-        graphics.IntersectClip(ToXRect(rect));
+        Graphics.IntersectClip(ToXRect(rect));
     }
 
     public override void PushClip(GraphicsPath path)
     {
         _clipStack.Push(_clipStack.Peek());
-        graphics.Save();
-        graphics.IntersectClip(((PdfPath)path).ToXPath());
+        Graphics.Save();
+        Graphics.IntersectClip(((PdfPath)path).ToXPath());
     }
 
     public override void PushClipExclude(Rect rect)
     {
         _clipStack.Push(_clipStack.Peek());
-        graphics.Save();
+        Graphics.Save();
         // Everything but the rectangle: a rectangle far larger than any page, with this one cut out of it.
         var outside = new XGraphicsPath { FillMode = XFillMode.Alternate };
         outside.AddRectangle(-20000, -20000, 40000, 40000);
         outside.AddRectangle(ToXRect(rect));
-        graphics.IntersectClip(outside);
+        Graphics.IntersectClip(outside);
     }
 
     public override void PopClip()
     {
-        graphics.Restore();
+        Graphics.Restore();
         _clipStack.Pop();
     }
 
     public override void PushTransform(Matrix3x2 matrix)
     {
-        _contentBox = null;
-        graphics.Save();
-        graphics.MultiplyTransform(ToXMatrix(matrix));
+        _contentBox = Turned(_contentBox, matrix);
+        Graphics.Save();
+        Graphics.MultiplyTransform(ToXMatrix(matrix));
         _outerTransforms.Push(_transform);
         _transform = matrix * _transform;
     }
 
     public override void PopTransform()
     {
-        graphics.Restore();
+        _contentBox = null;
+        Graphics.Restore();
         _transform = _outerTransforms.Pop();
     }
 
@@ -79,7 +80,7 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
 
     public override GraphicsPath GetGraphicsPath() => new PdfPath();
 
-    public override void Dispose() => graphics.Dispose();
+    public override void Dispose() => Graphics.Dispose();
 
     private static XRect ToXRect(Rect rect) => new(rect.X, rect.Y, Math.Max(rect.Width, 0), Math.Max(rect.Height, 0));
 

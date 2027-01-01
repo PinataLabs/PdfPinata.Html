@@ -36,7 +36,4 @@ Each has an issue, which says more.
 - Text that you copy or extract follows the order in which the page is painted. So a table or a list can come before the text around it ([issue 10](https://github.com/PinataLabs/PdfPinata.Html/issues/10)).
 - A repeating radial gradient whose last stop is inside its radius repeats at the wrong length ([issue 17](https://github.com/PinataLabs/PdfPinata.Html/issues/17)).
 - The glyphs of a colour font are not drawn, and nothing says so ([issue 22](https://github.com/PinataLabs/PdfPinata.Html/issues/22)).
-- A small background image that repeats over a page can pass `TotalImagePixelLimit`, and the call fails. Each tile counts as at least 256 pixels. Use `background-color` for a plain colour, or a larger image ([issue 24](https://github.com/PinataLabs/PdfPinata.Html/issues/24)).
-- A frame whose address is an image that your loader gives shows the bytes of the image as text. Use `<img>` ([issue 25](https://github.com/PinataLabs/PdfPinata.Html/issues/25)).
-- An SVG image loads the images that it names, through your loader. A browser does not load them ([issue 26](https://github.com/PinataLabs/PdfPinata.Html/issues/26)).
 - The limits do not stop all that hostile HTML can do ([issue 19](https://github.com/PinataLabs/PdfPinata.Html/issues/19)). See [Limits](guide.md#limits).

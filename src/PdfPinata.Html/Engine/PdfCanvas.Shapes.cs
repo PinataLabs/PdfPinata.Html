@@ -15,13 +15,13 @@ internal sealed partial class PdfCanvas
     public override void DrawLine(Pen pen, double x1, double y1, double x2, double y2)
     {
         if (ToXPen(pen) is { } stroke)
-            graphics.DrawLine(stroke, x1, y1, x2, y2);
+            Graphics.DrawLine(stroke, x1, y1, x2, y2);
     }
 
     public override void DrawRectangle(Pen pen, double x, double y, double width, double height)
     {
         if (ToXPen(pen) is { } stroke)
-            graphics.DrawRectangle(stroke, x, y, width, height);
+            Graphics.DrawRectangle(stroke, x, y, width, height);
     }
 
     public override void DrawRectangle(Brush brush, double x, double y, double width, double height)
@@ -31,7 +31,7 @@ internal sealed partial class PdfCanvas
             return;
         if (ToXBrush(brush) is { } fill)
         {
-            graphics.DrawRectangle(fill, x, y, width, height);
+            Graphics.DrawRectangle(fill, x, y, width, height);
             return;
         }
         var area = new XGraphicsPath();
@@ -42,7 +42,7 @@ internal sealed partial class PdfCanvas
     public override void DrawPath(Pen pen, GraphicsPath path)
     {
         if (ToXPen(pen) is { } stroke)
-            graphics.DrawPath(stroke, ((PdfPath)path).ToXPath());
+            Graphics.DrawPath(stroke, ((PdfPath)path).ToXPath());
     }
 
     public override void DrawPath(Brush brush, GraphicsPath path)
@@ -52,7 +52,7 @@ internal sealed partial class PdfCanvas
             return;
         var area = ((PdfPath)path).ToXPath();
         if (ToXBrush(brush) is { } fill)
-            graphics.DrawPath(fill, area);
+            Graphics.DrawPath(fill, area);
         else
             FillWithPicture(brush, area, ((PdfPath)path).Bounds());
     }
@@ -64,7 +64,7 @@ internal sealed partial class PdfCanvas
         var corners = Array.ConvertAll(points, p => new XPoint(p.X, p.Y));
         if (ToXBrush(brush) is { } fill)
         {
-            graphics.DrawPolygon(fill, corners, XFillMode.Winding);
+            Graphics.DrawPolygon(fill, corners, XFillMode.Winding);
             return;
         }
         var area = new XGraphicsPath { FillMode = XFillMode.Winding };
@@ -84,10 +84,10 @@ internal sealed partial class PdfCanvas
         using (picture)
         {
             picture.Graphics.DrawRectangle(brush, bounds.X, bounds.Y, bounds.Width, bounds.Height);
-            graphics.Save();
-            graphics.IntersectClip(area);
+            Graphics.Save();
+            Graphics.IntersectClip(area);
             DrawRaster(picture.Surface);
-            graphics.Restore();
+            Graphics.Restore();
         }
     }
 
@@ -98,11 +98,19 @@ internal sealed partial class PdfCanvas
         if (!(srcRect.Width > 0) || !(srcRect.Height > 0))
             return;
         destRect = InContentBox(destRect);
+        if (srcRect == new Rect(0, 0, image.Width, image.Height))
+            AddTile(image, destRect);
+        else
+            PlacePart(image, destRect, srcRect);
+    }
+
+    private void PlacePart(Image image, Rect destRect, Rect srcRect)
+    {
         var (scaleX, scaleY) = (destRect.Width / srcRect.Width, destRect.Height / srcRect.Height);
-        graphics.Save();
-        graphics.IntersectClip(ToXRect(destRect));
+        Graphics.Save();
+        Graphics.IntersectClip(ToXRect(destRect));
         Place(image, new Rect(destRect.X - srcRect.X * scaleX, destRect.Y - srcRect.Y * scaleY, image.Width * scaleX, image.Height * scaleY));
-        graphics.Restore();
+        Graphics.Restore();
     }
 
     private void Place(Image image, Rect destRect)
@@ -113,13 +121,11 @@ internal sealed partial class PdfCanvas
         {
             case PdfTile tile:
                 // A form is at least a point wide and high, and a tile can be smaller. So the tile's own size sets the scale.
-                graphics.DrawImage(tile.Form, destRect.X, destRect.Y, tile.Form.PointWidth * destRect.Width / tile.Width,
+                Graphics.DrawImage(tile.Form, destRect.X, destRect.Y, tile.Form.PointWidth * destRect.Width / tile.Width,
                     tile.Form.PointHeight * destRect.Height / tile.Height);
                 break;
             case PdfImage decoded:
-                var drawn = decoded.XImage;
-                drawn.Interpolate = image.Interpolate;
-                graphics.DrawImage(drawn, ToXRect(destRect));
+                Graphics.DrawImage(decoded.XImage, ToXRect(destRect));
                 break;
         }
     }

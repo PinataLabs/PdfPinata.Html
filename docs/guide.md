@@ -52,6 +52,9 @@ var options = new HtmlRenderOptions
 - The address is absolute. A relative reference starts from the `<base>` of the HTML, or from `BaseAddress`. Where there is neither, the loader is not asked, and the reference counts as missing.
 - The HTML chooses the addresses. If you did not write the HTML, compare each address with a list of what you allow. Do not fetch whatever is asked for: an address can name a file, or a server that only your network can reach. Check the address again after each redirect.
 - Give the content type where the address does not end in `.css` or `.svg` and the content is a style sheet or an SVG image.
+- An SVG drawing that is used as an image, in an `<img>`, a background or an `<image>` of another drawing, loads nothing, as in a browser. It shows only the images that it carries in `data:` URIs. The loader is not asked for the others, and the result does not list them. To load them, put the drawing in an `<object>`, an `<embed>` or a frame, or write the `<svg>` in the HTML. If the HTML uses one drawing both as an image and in an `<object>`, an `<embed>` or a frame, the image can have them too.
+- A frame shows the page that your loader gives, or an image in its own size, as a browser does. For a font, a PDF or any other file that is not text, the frame stays empty and the address is listed as missing. A frame whose image is in a `data:` URI also stays empty.
+- A photograph is turned as its EXIF data says, as in a browser. To show it as it is stored, set `image-orientation: none`. The layout engine does not turn a photograph in an `<image>` of an SVG drawing, and a browser does.
 - A refused or missing resource does not stop the document. `result.RefusedResources` and `result.MissingResources` list them. An image that cannot be decoded is listed as missing.
 - An exception from the loader ends the call, and the caller gets that exception.
 
@@ -78,6 +81,7 @@ What else to know:
 - While the pages go into your document, a call that passes `TimeLimit` or that you cancel ends when the engine next asks for text, a shape or an image.
 - To make this safe, each call works on its own thread and draws the pages twice, the first time on a document of its own. To draw them once, set `TimeLimit` to `Timeout.InfiniteTimeSpan` and give no cancellation token.
 - The thread of a call reserves 256 MB of address space for its stack. It uses memory only as deep as the HTML nests, which is about 2 MB for an ordinary document. A 32-bit process, or one with a limit on its address space, has room for few calls at once, and a call that cannot start its thread throws `OutOfMemoryException`.
+- A background that repeats more than 64 times is one pattern in the PDF, so a small image that fills a page makes a small file. It still counts towards `TotalImagePixelLimit`, because the engine and the reader step through its tiles: an A4 page filled with an image of one pixel counts as 255,000 pixels.
 - HTML or CSS that is nested too deeply gives an `InvalidOperationException`. It does not overflow the stack, whatever the stack size of your thread. The check is an estimate: it takes every bracket in the CSS of a call as one level more. So it also refuses very large CSS in which nothing nests deeply: six copies of the Bootstrap style sheet, 1.7 MB in all, render, and seven do not.
 - In a browser a call has no thread of its own, and the limits act differently. See the next section.
 

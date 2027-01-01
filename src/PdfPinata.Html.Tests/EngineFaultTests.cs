@@ -67,21 +67,12 @@ public class EngineFaultTests
 
     private const string TheEngineNoLongerRounds = "the engine no longer rounds the place of an image, so take out PdfCanvas.ContentBox.cs and what calls it, and the fault out of docs/browser-comparison.md and out of this class";
     private const string Svg = """<svg viewBox="0 0 20 20" style="display: block; width: 20pt; height: 20pt; {0}"><rect width="20" height="20" fill="#f00"/></svg>""";
-    private const string Png = """<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC" style="display: block; width: 20pt; height: 20pt; {0}">""";
 
     [Test]
     public async Task An_image_with_a_background_of_its_own_is_moved_and_one_with_a_background_colour_is_not()
     {
         (await LeftOfTheImageAsync(Svg, "background: none")).Should().Be(10 * PixelsInAPointOfAFinePage, TheEngineNoLongerRounds);
         (await LeftOfTheImageAsync(Svg, "background-color: #eee")).Should().Be(43, TheAdviceFails);
-    }
-
-    /// <summary>The engine turns the image after it draws the mark.</summary>
-    [Test]
-    public async Task An_image_that_image_orientation_turns_stays_where_the_engine_puts_it()
-    {
-        (await LeftOfTheImageAsync(Png, "image-orientation: 180deg")).Should().Be(10 * PixelsInAPointOfAFinePage, TheEngineNoLongerRounds);
-        (await LeftOfTheImageAsync(Png, "image-orientation: none")).Should().Be(43);
     }
 
     private static async Task<int> LeftOfTheImageAsync(string image, string style) =>

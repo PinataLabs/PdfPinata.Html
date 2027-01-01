@@ -196,17 +196,22 @@ public class LimitTests
         result.MissingResources.Should().BeEmpty();
     }
 
-    /// <summary>A tile of a third of a pixel fills the page a million times over.</summary>
+    /// <summary>
+    /// A tile of a third of a pixel fills the page four million times over, and a reader steps through
+    /// them all. The other backgrounds are few patterns, and a reader fills the page with each.
+    /// </summary>
     [Test]
     [Arguments("<div style='height: 40px; box-shadow: 0 0 9px red'></div>", 20)]
     [Arguments("<div style='height: 40px; filter: blur(2px)'>x</div>", 20)]
     [Arguments("<div style='height: 600px; background: linear-gradient(red, blue) 0 0 / .3px .3px'></div>", 1)]
+    [Arguments("<div style='height: 600px; background: url({0}) 0 0 / .3px .3px'></div>", 1)]
+    [Arguments("<div style='height: 600px; background: linear-gradient(red, blue) 0 0 / 9px 9px'></div>", 80)]
     public async Task Effects_that_are_together_larger_than_the_limit_are_refused(string effect, int times)
     {
         var document = new PdfDocument();
 
         await ShouldPassAsync(nameof(HtmlRenderOptions.TotalImagePixelLimit), options => With(options, totalPixels: 1_000_000),
-            string.Concat(Enumerable.Repeat(effect, times)), document);
+            string.Concat(Enumerable.Repeat(effect.Replace("{0}", RealPng(900)), times)), document);
         document.PageCount.Should().Be(0);
     }
 
@@ -225,17 +230,23 @@ public class LimitTests
         pictures.Should().OnlyContain(picture => (long)picture.Width * picture.Height * levels <= limit);
     }
 
-    /// <summary>A font file read as HTML has hundreds of levels, and the engine reads only the page of a frame as HTML.</summary>
+    /// <summary>A font file read as HTML has hundreds of levels, and 3 MB of random bytes can have more than the 400 that are allowed.</summary>
     [Test]
-    public async Task A_frame_that_carries_its_page_does_not_make_the_effects_coarser()
+    public async Task What_is_not_the_page_of_a_frame_is_not_counted_as_HTML()
     {
-        var font = Convert.ToBase64String(TestFonts.Read("LiberationSans-Regular.ttf"));
-        string Html(string frame) => $"<style>@font-face {{ font-family: Carried; src: url(data:font/ttf;base64,{font}) }}</style>"
-            + $"<div style='height: 600px; filter: blur(1px); font-family: Carried'>x</div>{frame}";
+        var random = new byte[3_000_000];
+        new Random(1).NextBytes(random);
+        var renderer = new HtmlDocumentRenderer(Renderers.Options(address => address.AbsolutePath switch
+        {
+            "/font" => new HtmlResource(TestFonts.Read("LiberationSans-Regular.ttf")), "/random" => new HtmlResource(random), _ => new HtmlResource("<p>x</p>"u8.ToArray()),
+        }));
+        string Html(string frame) => "<style>@font-face { font-family: Carried; src: url(https://example.com/font) }</style>"
+            + $"<div style='height: 600px; filter: blur(1px); font-family: Carried'>x</div><img src='https://example.com/random'>{frame}";
 
-        var pictures = SavedPdf.Images(await Renderers.RenderAsync(Html("<iframe srcdoc='<p>x</p>'></iframe>")));
+        var without = SavedPdf.Images(await Renderers.RenderAsync(Html(""), renderer));
 
-        pictures.Should().Equal(SavedPdf.Images(await Renderers.RenderAsync(Html(""))));
+        foreach (var frame in new[] { "srcdoc='<p>x</p>'", "src='https://example.com/page'", "src='https://example.com/random'" })
+            SavedPdf.Images(await Renderers.RenderAsync(Html($"<iframe {frame}></iframe>"), renderer)).Should().Equal(without, "of {0}", frame);
     }
 
     [Test]

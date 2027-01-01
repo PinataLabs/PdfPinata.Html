@@ -22,11 +22,11 @@ internal sealed partial class PdfCanvas
 
     public override void DrawImageWithOpacity(Image image, Rect destRect, double opacity, PaintBlendMode blendMode = PaintBlendMode.Normal)
     {
-        graphics.Save();
-        graphics.BlendMode = ToXBlendMode(blendMode);
-        using (graphics.BeginTransparencyGroup(ToXRect(destRect), Math.Clamp(opacity, 0, 1)))
+        Graphics.Save();
+        Graphics.BlendMode = ToXBlendMode(blendMode);
+        using (Graphics.BeginTransparencyGroup(ToXRect(destRect), Math.Clamp(opacity, 0, 1)))
             Place(image, destRect);
-        graphics.Restore();
+        Graphics.Restore();
     }
 
     public override void DrawImageMasked(Image image, Image maskImage, Rect destRect) =>
@@ -44,14 +44,14 @@ internal sealed partial class PdfCanvas
         // PdfPinata has no way to invert a mask.
         var bounds = ToXRect(destRect);
         XSoftMask inverse;
-        using (graphics.BeginSoftMask(bounds, XSoftMaskKind.Luminosity, out inverse))
+        using (Graphics.BeginSoftMask(bounds, XSoftMaskKind.Luminosity, out inverse))
             PaintClearness(shape, bounds);
         PlaceThrough(inverse, image, destRect);
     }
 
     public override void DrawImageBlendedOver(Image top, Image bottom, Rect destRect, PaintBlendMode blendMode)
     {
-        using (graphics.BeginTransparencyGroup(ToXRect(destRect)))
+        using (Graphics.BeginTransparencyGroup(ToXRect(destRect)))
         {
             Place(bottom, destRect);
             DrawImageWithOpacity(top, destRect, 1, blendMode);
@@ -76,19 +76,19 @@ internal sealed partial class PdfCanvas
     {
         var bounds = ToXRect(destRect);
         var shape = RecordMask(image, destRect, XSoftMaskKind.Alpha);
-        using (graphics.BeginTransparencyGroup(bounds, Math.Clamp(matrix.Linear.M44, 0, 1)))
-        using (graphics.ApplySoftMask(shape))
+        using (Graphics.BeginTransparencyGroup(bounds, Math.Clamp(matrix.Linear.M44, 0, 1)))
+        using (Graphics.ApplySoftMask(shape))
         {
-            graphics.DrawRectangle(XBrushes.Black, bounds);
+            Graphics.DrawRectangle(XBrushes.Black, bounds);
             Place(image, destRect);
-            graphics.BlendMode = XBlendMode.ColorDodge;
-            using (graphics.BeginTransparencyGroup(bounds))
+            Graphics.BlendMode = XBlendMode.ColorDodge;
+            using (Graphics.BeginTransparencyGroup(bounds))
                 PaintClearness(shape, bounds);
 
             foreach (var layer in ToneLayers.For(matrix))
             {
-                graphics.BlendMode = layer.Mode;
-                graphics.DrawRectangle(new XSolidBrush(layer.Colour), bounds);
+                Graphics.BlendMode = layer.Mode;
+                Graphics.DrawRectangle(new XSolidBrush(layer.Colour), bounds);
             }
         }
     }
@@ -96,22 +96,22 @@ internal sealed partial class PdfCanvas
     /// <summary>Paints white where the shape is clear, black where it is opaque and the grey between where it is between.</summary>
     private void PaintClearness(XSoftMask shape, XRect bounds)
     {
-        graphics.DrawRectangle(XBrushes.White, bounds);
-        using (graphics.ApplySoftMask(shape))
-            graphics.DrawRectangle(XBrushes.Black, bounds);
+        Graphics.DrawRectangle(XBrushes.White, bounds);
+        using (Graphics.ApplySoftMask(shape))
+            Graphics.DrawRectangle(XBrushes.Black, bounds);
     }
 
     public override void PushBlendMode(PaintBlendMode mode)
     {
-        graphics.Save();
-        graphics.BlendMode = ToXBlendMode(mode);
+        Graphics.Save();
+        Graphics.BlendMode = ToXBlendMode(mode);
     }
 
-    public override void PopBlendMode() => graphics.Restore();
+    public override void PopBlendMode() => Graphics.Restore();
 
     private XSoftMask RecordMask(Image maskImage, Rect destRect, XSoftMaskKind kind)
     {
-        using (graphics.BeginSoftMask(ToXRect(destRect), kind, out var mask))
+        using (Graphics.BeginSoftMask(ToXRect(destRect), kind, out var mask))
         {
             Place(maskImage, destRect);
             return mask;
@@ -120,7 +120,7 @@ internal sealed partial class PdfCanvas
 
     private void PlaceThrough(XSoftMask mask, Image image, Rect destRect)
     {
-        using (graphics.ApplySoftMask(mask))
+        using (Graphics.ApplySoftMask(mask))
             Place(image, destRect);
     }
 

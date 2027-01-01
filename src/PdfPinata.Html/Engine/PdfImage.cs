@@ -7,7 +7,7 @@ using PdfPixels = PinataLayout.DocumentObjectModel.Shapes.PixelBuffer;
 
 namespace PdfPinata.Html.Engine;
 
-internal sealed class PdfImage(int width, int height, byte[] bgra) : Image
+internal sealed class PdfImage(int width, int height, byte[] bgra, int exifOrientation = 1) : Image
 {
     private XImage? _image;
 
@@ -15,9 +15,19 @@ internal sealed class PdfImage(int width, int height, byte[] bgra) : Image
 
     public override double Height => height;
 
+    public override int ExifOrientation => exifOrientation;
+
     public override bool Interpolate { get; set; } = true;
 
-    public XImage XImage => _image ??= XImage.FromImageSource(new Pixels(width, height, () => bgra));
+    public XImage XImage
+    {
+        get
+        {
+            _image ??= XImage.FromImageSource(new Pixels(width, height, () => bgra));
+            _image.Interpolate = Interpolate;
+            return _image;
+        }
+    }
 
     /// <summary>The engine draws an image from these when it paints one into a picture of an effect.</summary>
     public override PixelBuffer? GetPixels()
@@ -87,7 +97,7 @@ internal sealed class PdfImage(int width, int height, byte[] bgra) : Image
                 }
     }
 
-    public static PdfImage Decode(Stream stream)
+    public static PdfImage Decode(Stream stream, ImageOrientation orientation)
     {
         if (!PeachImage.Image.TryLoad(stream, out var decoded, new DecoderOptions { TargetPixelFormat = PixelFormat.Rgba32 }) || decoded is null)
             throw new InvalidDataException("The data is not an image that can be decoded.");
@@ -96,7 +106,7 @@ internal sealed class PdfImage(int width, int height, byte[] bgra) : Image
             var pixels = decoded.PixelMemory.Span.ToArray();
             for (var i = 0; i < pixels.Length; i += 4)
                 (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
-            return new PdfImage(decoded.Width, decoded.Height, pixels);
+            return new PdfImage(decoded.Width, decoded.Height, pixels, (int)orientation);
         }
     }
 

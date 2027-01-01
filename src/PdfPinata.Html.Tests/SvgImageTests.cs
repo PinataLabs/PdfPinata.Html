@@ -18,6 +18,10 @@ public class SvgImageTests
 
     private static readonly string Carried = Data("image/svg+xml", Svg($"<image href='{Picture}' y='50' width='50' height='50'/>"));
 
+    // The engine reads a count from byte 128 of a colour profile, and makes a list of that length before it looks further.
+    // As ASCII that is gigabytes. As bytes over 127 it is a negative number, which the engine refuses.
+    private static readonly string CarriedAsProfile = Data("image/svg+xml", $"<!--{new string('\u00e9', 99)}-->" + Svg($"<image href='{Picture}'/>"));
+
     private static readonly Dictionary<string, string> Images = new()
     {
         ["img"] = $"<img src='{Drawing}'>",
@@ -28,7 +32,7 @@ public class SvgImageTests
         ["content"] = $"<style>p::before {{ content: url('{Drawing}') }}</style><p>x",
         ["image in an inline SVG"] = Inline($"<image href='{Drawing}' width='50' height='100'/>"),
         ["image in an inline SVG that carries it"] = Inline($"<image href='{Carried}' width='50' height='100'/>"),
-        ["colour profile in an inline SVG that carries it"] = Inline($"<color-profile name='p' href='{Carried}'/><image href='{Carried}' width='50' height='100'/>"),
+        ["colour profile in an inline SVG that carries it"] = Inline($"<color-profile name='p' href='{CarriedAsProfile}'/><image href='{Carried}' width='50' height='100'/>"),
         ["the same by xlink, with character references"] = Inline($"<image xlink:href='{Carried.Replace(":", "&colon;").Replace("a", "&#97;")}' width='50' height='100'/>"),
         ["the same in a page that carries its frames"] = Framed(Framed(Inline($"<image href='{Carried}' width='50' height='100'/>"))),
         ["the same in a frame by data: URI"] = $"<iframe height=300 src='{Data("text/html", Inline($"<image href='{Carried}' width='50' height='100'/>"))}'></iframe>",

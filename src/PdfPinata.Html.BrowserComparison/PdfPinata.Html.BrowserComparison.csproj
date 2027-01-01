@@ -18,7 +18,6 @@
     <ProjectReference Include="..\PdfPinata.Html\PdfPinata.Html.csproj" />
   </ItemGroup>
 
-  <!-- The renderers, the reader and the page comparison are the tests' own, so both measure the same way. -->
   <ItemGroup>
     <Compile Include="..\PdfPinata.Html.Tests\Support\PageImage.cs;..\PdfPinata.Html.Tests\Support\Pdfium.cs;..\PdfPinata.Html.Tests\Support\Renderers.cs;..\PdfPinata.Html.Tests\Support\SavedPdf.cs"
              LinkBase="Support" />

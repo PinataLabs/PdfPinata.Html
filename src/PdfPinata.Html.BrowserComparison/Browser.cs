@@ -1,14 +1,15 @@
 using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+using PdfPinata.Html.Tests.Support;
 
 namespace PdfPinata.Html.BrowserComparison;
 
-/// <summary>A Chromium browser that prints HTML to PDF with no window, in a profile of its own.</summary>
-internal sealed class Browser(string path)
+internal sealed partial class Browser(string path)
 {
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(1);
 
-    /// <summary>The fonts of the package's renderer, and how CSS names them. A test font with no use in a document is not here.</summary>
-    private static readonly (string File, string Family, int Weight, string Style)[] Faces =
+    private static readonly (string File, string Family, int Weight, string Style)[] FontFaces =
     [
         ("LiberationSans-Regular.ttf", "Liberation Sans", 400, "normal"),
         ("LiberationSans-Bold.ttf", "Liberation Sans", 700, "normal"),
@@ -19,7 +20,8 @@ internal sealed class Browser(string path)
         ("SourceCodePro-Regular.otf", "Source Code Pro", 400, "normal"),
     ];
 
-    private static readonly Lazy<string> FontRules = new(() => "<style>" + string.Concat(Faces.Select(face =>
+    /// <summary>The rules go first in the head, so a rule of the document wins.</summary>
+    private static readonly Lazy<string> PageAndFontRules = new(() => "<style>" + Renderers.PageRule + string.Concat(FontFaces.Select(face =>
         $"@font-face{{font-family:'{face.Family}';font-weight:{face.Weight};font-style:{face.Style};src:url(data:font/sfnt;base64,"
         + Convert.ToBase64String(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fonts", face.File))) + ")}")) + "</style>");
 
@@ -36,16 +38,16 @@ internal sealed class Browser(string path)
 
     public async Task<byte[]> PrintAsync(string html)
     {
-        const string head = "<head>";
-        var at = html.IndexOf(head, StringComparison.OrdinalIgnoreCase);
-        if (at < 0)
+        var head = Head().Match(html);
+        if (!head.Success)
             throw new UsageException("The HTML has no <head>, which is where the browser's copy of the fonts goes.");
 
         var folder = Directory.CreateTempSubdirectory("pdfpinata-html-browser-").FullName;
         try
         {
             var (input, output) = (Path.Combine(folder, "in.html"), Path.Combine(folder, "out.pdf"));
-            await File.WriteAllTextAsync(input, html.Insert(at + head.Length, FontRules.Value));
+            // The byte order mark tells the browser the encoding.
+            await File.WriteAllTextAsync(input, html.Insert(head.Index + head.Length, PageAndFontRules.Value), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             var start = new ProcessStartInfo(path)
             {
                 RedirectStandardOutput = true,
@@ -78,6 +80,9 @@ internal sealed class Browser(string path)
             await DeleteAsync(folder);
         }
     }
+
+    [GeneratedRegex(@"<head(\s[^>]*)?>", RegexOptions.IgnoreCase)]
+    private static partial Regex Head();
 
     /// <summary>The helper processes of a browser can hold files of its profile for a moment after it ends.</summary>
     private static async Task DeleteAsync(string folder)

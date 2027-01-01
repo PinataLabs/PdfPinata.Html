@@ -2,11 +2,6 @@ using PdfPinata.Html.Tests.Support;
 
 namespace PdfPinata.Html.BrowserComparison;
 
-/// <summary>
-/// The pages of one document from the browser, from the package and from PeachPDF. PeachPDF has the
-/// same layout engine as the package and another writer, so a difference from the browser that both
-/// have comes from the engine, and one that only the package has comes from the package.
-/// </summary>
 internal sealed record Comparison(string Name, Rendering Browser, Rendering Package, Rendering Peach)
 {
     private const int Gap = 12;
@@ -17,15 +12,14 @@ internal sealed record Comparison(string Name, Rendering Browser, Rendering Pack
         Rendering.Read(await Renderers.RenderAsync(html)),
         Rendering.Read(await Renderers.RenderWithPeachPdfAsync(html)));
 
-    public IReadOnlyList<PageDifference> Pages() => Enumerable.Range(0, Math.Min(Browser.Pages.Count, Package.Pages.Count))
+    public IReadOnlyList<PageDifference> Pages() => Enumerable.Range(0, Math.Max(Browser.Pages.Count, Package.Pages.Count))
         .Select(index => new PageDifference(
-            Percent(Browser.Pages[index], Package.Pages[index]),
-            index < Peach.Pages.Count ? Percent(Browser.Pages[index], Peach.Pages[index]) : null,
-            Without(Browser.Words[index], Package.Words[index]),
-            Without(Package.Words[index], Browser.Words[index])))
+            Percent(Browser.Pages.ElementAtOrDefault(index), Package.Pages.ElementAtOrDefault(index)),
+            Percent(Browser.Pages.ElementAtOrDefault(index), Peach.Pages.ElementAtOrDefault(index)),
+            Without(Browser.Words.ElementAtOrDefault(index) ?? [], Package.Words.ElementAtOrDefault(index) ?? []),
+            Without(Package.Words.ElementAtOrDefault(index) ?? [], Browser.Words.ElementAtOrDefault(index) ?? [])))
         .ToArray();
 
-    /// <summary>One picture for each page: the browser, the package, PeachPDF, and in red where the first two differ.</summary>
     public void WriteImages(string folder)
     {
         var count = Math.Max(Browser.Pages.Count, Package.Pages.Count);
@@ -38,17 +32,23 @@ internal sealed record Comparison(string Name, Rendering Browser, Rendering Pack
             Png.Write(ImagePath(index + 1), SideBySide(panels));
         }
 
-        // An earlier run can have left images of pages that are no longer there.
-        for (var page = count + 1; File.Exists(ImagePath(page)); page++)
-            File.Delete(ImagePath(page));
+        DeleteImagesOfAnEarlierRun();
 
         string ImagePath(int page) => Path.Combine(folder, $"{Name}-{page}.png");
+
+        void DeleteImagesOfAnEarlierRun()
+        {
+            for (var page = count + 1; File.Exists(ImagePath(page)); page++)
+                File.Delete(ImagePath(page));
+        }
     }
 
-    private static double Percent(PageImage one, PageImage other)
+    private static double? Percent(PageImage? one, PageImage? other)
     {
+        if (one is null || other is null)
+            return null;
         var (width, height) = (Math.Max(one.Width, other.Width), Math.Max(one.Height, other.Height));
-        return Canvas(one, width, height).PercentDifferentFrom(Canvas(other, width, height));
+        return PaddedTo(one, width, height).PercentDifferentFrom(PaddedTo(other, width, height));
     }
 
     private static string[] Without(string[] words, string[] others)
@@ -57,8 +57,7 @@ internal sealed record Comparison(string Name, Rendering Browser, Rendering Pack
         return words.Where(word => !left.Remove(word)).ToArray();
     }
 
-    /// <summary>The browser rounds a page size to a whole CSS pixel, so its page can be a pixel smaller than the package's.</summary>
-    private static PageImage Canvas(PageImage image, int width, int height)
+    private static PageImage PaddedTo(PageImage image, int width, int height)
     {
         var canvas = Blank(width, height, (255, 255, 255));
         Draw(image, canvas, 0);
@@ -68,7 +67,7 @@ internal sealed record Comparison(string Name, Rendering Browser, Rendering Pack
     private static PageImage Marked(PageImage one, PageImage other)
     {
         var (width, height) = (Math.Max(one.Width, other.Width), Math.Max(one.Height, other.Height));
-        var (first, second) = (Canvas(one, width, height), Canvas(other, width, height));
+        var (first, second) = (PaddedTo(one, width, height), PaddedTo(other, width, height));
         for (var i = 0; i < first.Rgb.Length; i += 3)
         {
             var differs = PageImage.Differs(first.Rgb.AsSpan(i, 3), second.Rgb.AsSpan(i, 3));
@@ -103,8 +102,7 @@ internal sealed record Comparison(string Name, Rendering Browser, Rendering Pack
     }
 }
 
-/// <summary>A page of both. The words are those that one has and the other does not.</summary>
-internal sealed record PageDifference(double Percent, double? PeachPercent, string[] OnlyInBrowser, string[] OnlyInPackage);
+internal sealed record PageDifference(double? PackagePercent, double? PeachPercent, string[] OnlyInBrowser, string[] OnlyInPackage);
 
 internal sealed record Rendering(byte[] Pdf, IReadOnlyList<PageImage> Pages, IReadOnlyList<string[]> Words, IReadOnlyList<string> Fonts)
 {

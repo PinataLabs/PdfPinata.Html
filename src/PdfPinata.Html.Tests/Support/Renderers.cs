@@ -1,3 +1,4 @@
+using System.Globalization;
 using PdfPinata.Drawing;
 using PdfPinata.Pdf;
 using PeachPDF;
@@ -8,6 +9,8 @@ internal static class Renderers
 {
     private const double A4Width = 595.28, A4Height = 841.89;
     private const int Margin = 40;
+
+    public static string PageRule { get; } = string.Create(CultureInfo.InvariantCulture, $"@page{{size:{A4Width}pt {A4Height}pt;margin:{Margin}pt}}");
 
     public static IReadOnlyList<byte[]> Fonts { get; } = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Fonts"))
         .Where(file => !Path.GetFileName(file).StartsWith("Vertical", StringComparison.Ordinal))

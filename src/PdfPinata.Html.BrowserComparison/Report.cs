@@ -14,7 +14,7 @@ internal static class Report
             var pages = comparison.Pages();
             text.Append(CultureInfo.InvariantCulture,
                 $"| {comparison.Name} | {comparison.Browser.Pages.Count} / {comparison.Package.Pages.Count} / {comparison.Peach.Pages.Count} "
-                + $"| {string.Join(", ", pages.Select(page => Percent(page.Percent)))} | {string.Join(", ", pages.Select(page => Percent(page.PeachPercent)))} "
+                + $"| {string.Join(", ", pages.Select(page => Percent(page.PackagePercent)))} | {string.Join(", ", pages.Select(page => Percent(page.PeachPercent)))} "
                 + $"| {pages.Sum(page => page.OnlyInBrowser.Length)} / {pages.Sum(page => page.OnlyInPackage.Length)} |\n");
         }
 

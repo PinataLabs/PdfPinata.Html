@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using PdfPinata.Html.BrowserComparison;
 
+const int BrowsersAtOnce = 4;
+
 try
 {
     var clock = Stopwatch.StartNew();
@@ -8,9 +10,8 @@ try
     var browser = Browser.Find(browserPath);
     Directory.CreateDirectory(outputFolder);
 
-    // A browser is several processes, so only this many run at once.
     var results = new Comparison[files.Count];
-    await Parallel.ForEachAsync(files.Index(), new ParallelOptions { MaxDegreeOfParallelism = 4 }, async (file, _) =>
+    await Parallel.ForEachAsync(files.Index(), new ParallelOptions { MaxDegreeOfParallelism = BrowsersAtOnce }, async (file, _) =>
     {
         var name = Path.GetFileNameWithoutExtension(file.Item);
         var result = await Comparison.RunAsync(browser, name, await File.ReadAllTextAsync(file.Item, CancellationToken.None));
@@ -44,6 +45,8 @@ static (string? Browser, string Output, IReadOnlyList<string> Files) Arguments(s
             case var file when File.Exists(file): files.Add(file); break;
             default: throw new UsageException($"'{args[i]}' is no HTML file. Usage: [--browser <path>] [--output <folder>] [file.html ...]");
         }
+    if (files.GroupBy(Path.GetFileNameWithoutExtension, StringComparer.OrdinalIgnoreCase).FirstOrDefault(group => group.Count() > 1) is { } same)
+        throw new UsageException($"The output files take the name of the HTML file, and two files have the name '{same.Key}': {string.Join(" and ", same)}.");
     if (files.Count == 0)
         files.AddRange(new[] { "Documents", "Cases" }.SelectMany(folder =>
             Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, folder), "*.html").Order(StringComparer.Ordinal)));

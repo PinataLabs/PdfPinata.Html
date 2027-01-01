@@ -4,28 +4,25 @@ using TUnit.Core;
 
 namespace PdfPinata.Html.Tests;
 
-/// <summary>
-/// The README's ways round two faults of the engine, on the small documents that the browser comparison
-/// also prints. Each test shows the fault too, so one fails when a new engine has put its fault right.
-/// The advice can then go.
-/// </summary>
 public class EngineFaultTests
 {
     private const int Dpi = 72;
     private const int BottomOfTheLineAbove = 34;
+    private const string TheFaultIsGone = "this engine no longer has the fault, so take the advice out of README.md and docs/browser-comparison.md, and the fault out of this test";
+    private const string TheAdviceFails = "README.md and docs/browser-comparison.md give this as the way round the fault";
 
     [Test]
     public async Task A_box_in_a_flex_row_stays_below_the_line_above_it_and_one_with_vertical_align_middle_does_not()
     {
-        (await TopOfTheBoxAsync("vertical-align-middle")).Should().BeLessThan(BottomOfTheLineAbove);
-        (await TopOfTheBoxAsync("vertical-align-middle-avoided")).Should().BeGreaterThanOrEqualTo(BottomOfTheLineAbove);
+        (await TopOfTheBoxAsync("vertical-align-middle")).Should().BeLessThan(BottomOfTheLineAbove, TheFaultIsGone);
+        (await TopOfTheBoxAsync("vertical-align-middle-avoided")).Should().BeGreaterThanOrEqualTo(BottomOfTheLineAbove, TheAdviceFails);
     }
 
     [Test]
     public async Task A_footnote_keeps_its_number_when_the_page_break_after_it_is_forced_and_not_when_the_engine_finds_it()
     {
-        (await WordsOfTheFirstPageAsync("footnote-number-missing")).Should().Contain("One").And.NotContain("One1");
-        (await WordsOfTheFirstPageAsync("footnote-number-missing-avoided")).Should().Contain("One1");
+        (await WordsOfTheFirstPageAsync("footnote-number-missing")).Should().NotContain("One1", TheFaultIsGone).And.Contain("One");
+        (await WordsOfTheFirstPageAsync("footnote-number-missing-avoided")).Should().Contain("One1", TheAdviceFails);
     }
 
     private static async Task<int> TopOfTheBoxAsync(string name) =>

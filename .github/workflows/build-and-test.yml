@@ -1,0 +1,53 @@
+name: Build and Test
+
+on:
+  # A branch with a pull request open is covered by the pull_request trigger. A change that touches
+  # Markdown and nothing else is not built, because no project compiles a .md file.
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+  # So that a branch with no pull request open can still be built, on request.
+  workflow_dispatch:
+
+# Nothing here writes anything, so the job's token can only read the code. Naming one permission
+# drops every other one to none.
+permissions:
+  contents: read
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+    steps:
+      # PdfPinata is built from source, from the submodule at external/PdfPinata.
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      # The SDK that global.json names builds both target frameworks. The tests of the net10.0 leg
+      # run on .NET 10, which that SDK does not bring.
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+      # The comparison tests draw each PDF with Ghostscript as well as with PDFium, and fail if "gs"
+      # is missing. PDFium comes from a NuGet package.
+      #
+      # The runner image ships a package index from when the image was built. Once Ubuntu publishes
+      # a newer security update, the archive drops the version that index names, and installing
+      # from it fails with 404s. So the index is refreshed first.
+      - name: Install Ghostscript
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ghostscript
+      - name: Build
+        run: dotnet build src/PdfPinata.Html.slnx --configuration Release
+      - name: Test
+        run: dotnet test --solution src/PdfPinata.Html.slnx --configuration Release --no-build --no-ansi

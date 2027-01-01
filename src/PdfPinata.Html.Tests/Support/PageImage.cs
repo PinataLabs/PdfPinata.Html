@@ -10,6 +10,30 @@ internal sealed record PageImage(int Width, int Height, byte[] Rgb)
         return (Rgb[i], Rgb[i + 1], Rgb[i + 2]);
     }
 
+    /// <summary>
+    /// Where a row of the page has the colour, between two of its columns: the first pixel of each
+    /// stretch and the one after its last.
+    /// </summary>
+    public IReadOnlyList<(int Start, int End)> StretchesOf((byte R, byte G, byte B) colour, int y, int left, int right)
+    {
+        var stretches = new List<(int Start, int End)>();
+        int? start = null;
+        for (var x = left; x <= right; x++)
+        {
+            var (r, g, b) = x < right ? At(x, y) : default;
+            var has = x < right && Math.Abs(r - colour.R) <= VisibleDifference && Math.Abs(g - colour.G) <= VisibleDifference
+                && Math.Abs(b - colour.B) <= VisibleDifference;
+            if (has)
+                start ??= x;
+            else if (start is { } from)
+            {
+                stretches.Add((from, x));
+                start = null;
+            }
+        }
+        return stretches;
+    }
+
     public double PercentDifferentFrom(PageImage other)
     {
         if ((Width, Height) != (other.Width, other.Height))

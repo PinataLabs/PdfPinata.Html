@@ -5,6 +5,13 @@ namespace PdfPinata.Html.Engine;
 
 internal sealed partial class PdfCanvas
 {
+    /// <summary>
+    /// The engine asks for a round dot as a dash of no length under a round cap. PdfPinata refuses a
+    /// dash of no length, and PDFium draws one a tenth of a point long, which moves each dot that much
+    /// further along the line than the one before. A dash this short is a dot in both.
+    /// </summary>
+    private const double DotDashLength = 0.001;
+
     public override void DrawLine(Pen pen, double x1, double y1, double x2, double y2)
     {
         if (ToXPen(pen) is { } stroke)
@@ -65,17 +72,56 @@ internal sealed partial class PdfCanvas
     private static XSolidBrush? ToXBrush(Brush brush) =>
         brush is SolidBrush solid ? new XSolidBrush(ToXColor(solid.PaintColor)) : null;
 
-    /// <summary>A pen is drawn solid: its dash pattern is not written yet.</summary>
     private static XPen? ToXPen(Pen pen)
     {
         if (pen.Paint is null || ToXBrush(pen.Paint) is not { } stroke)
             return null;
-        return new XPen(stroke, pen.Width)
+        var converted = new XPen(stroke, pen.Width)
         {
             LineCap = pen.LineCap switch { LineCap.Round => XLineCap.Round, LineCap.Square => XLineCap.Square, _ => XLineCap.Flat },
             LineJoin = pen.LineJoin switch { LineJoin.Round => XLineJoin.Round, LineJoin.Bevel => XLineJoin.Bevel, _ => XLineJoin.Miter },
             // A pen that sets no miter limit has 0, which a PDF cannot hold. 10 is the limit a PDF page starts with.
             MiterLimit = pen.MiterLimit >= 1 ? pen.MiterLimit : 10,
+            DashStyle = pen.DashStyle switch
+            {
+                DashStyle.Dash => XDashStyle.Dash,
+                DashStyle.Dot => XDashStyle.Dot,
+                DashStyle.DashDot => XDashStyle.DashDot,
+                DashStyle.DashDotDot => XDashStyle.DashDotDot,
+                _ => XDashStyle.Solid,
+            },
         };
+
+        // PdfPinata counts a dash in widths of the pen, and the engine in points.
+        if (pen is { DashStyle: DashStyle.Dash, Width: < 2 })
+        {
+            // The dashes of PeachPDF for a thin line, which are longer than PdfPinata's.
+            converted.DashPattern = [4, 4];
+        }
+        else if (pen is { DashStyle: DashStyle.Custom, Width: > 0, DashPattern.Length: > 0 })
+        {
+            converted.DashPattern = Array.ConvertAll(WithDots(pen.DashPattern), length => length / pen.Width);
+            converted.DashOffset = pen.DashOffset / pen.Width;
+        }
+        return converted;
+    }
+
+    /// <summary>
+    /// Gives each dash and gap of no length the length of a dot, out of the one after it, so that the
+    /// pattern stays as long and the dots stay where they were asked for.
+    /// </summary>
+    private static double[] WithDots(double[] pattern)
+    {
+        var lengths = (double[])pattern.Clone();
+        for (var i = 0; i < lengths.Length; i++)
+        {
+            var missing = DotDashLength - lengths[i];
+            if (missing <= 0)
+                continue;
+            lengths[i] = DotDashLength;
+            if (i + 1 < lengths.Length)
+                lengths[i + 1] -= missing;
+        }
+        return lengths;
     }
 }

@@ -29,6 +29,7 @@ public sealed class HtmlDocumentRenderer
     private readonly ResourceRules _resourceRules;
     private readonly TimeSpan _timeLimit;
     private readonly int _pageLimit;
+    private readonly int _leftBehindLimit;
 
     /// <summary>Makes a renderer.</summary>
     /// <param name="options">The page and fonts to render with, or <see langword="null"/> for the defaults.</param>
@@ -56,10 +57,11 @@ public sealed class HtmlDocumentRenderer
         _resourceRules = new ResourceRules(options.ResourceLoader, options.BaseAddress, options.ImagePixelLimit, options.TotalImagePixelLimit);
         _timeLimit = options.TimeLimit;
         _pageLimit = options.PageLimit;
+        _leftBehindLimit = options.LeftBehindLimit;
         // A timer takes no more than this, which is 49 days.
         if (_timeLimit != Timeout.InfiniteTimeSpan && (_timeLimit <= TimeSpan.Zero || _timeLimit.TotalMilliseconds >= uint.MaxValue - 1))
             throw new ArgumentException("The time limit has to be positive and less than 49 days, or Timeout.InfiniteTimeSpan.", nameof(options));
-        if (_pageLimit <= 0 || options.ImagePixelLimit <= 0 || options.TotalImagePixelLimit <= 0)
+        if (_pageLimit <= 0 || _leftBehindLimit <= 0 || options.ImagePixelLimit <= 0 || options.TotalImagePixelLimit <= 0)
             throw new ArgumentException("A limit has to be positive.", nameof(options));
         _fonts = FontLibrary.Read(options.Fonts, options.UseSystemFonts, options.FallbackFamily);
     }
@@ -84,7 +86,7 @@ public sealed class HtmlDocumentRenderer
     /// The work is done on a thread of its own. A call that is cancelled or passes
     /// <see cref="HtmlRenderOptions.TimeLimit"/> ends at once, but the layout engine cannot be
     /// interrupted: the thread can work on in the background, without the document, until the engine
-    /// next asks for text, an image or a resource. So that this is safe, the pages are first drawn
+    /// next asks for something, as it does all through its layout. So that this is safe, the pages are first drawn
     /// where your document cannot be reached. Then they are drawn on your document, and a call that
     /// is stopped meanwhile ends when the engine next asks for something. With
     /// <see cref="Timeout.InfiniteTimeSpan"/> and no token, the pages are drawn once.
@@ -98,11 +100,14 @@ public sealed class HtmlDocumentRenderer
     /// <returns>How many pages were added, and which fonts and resources the HTML did not get.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="html"/> or <paramref name="document"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
-    /// <exception cref="HtmlRenderLimitException">The HTML passed a limit of the options. The exception names it.</exception>
+    /// <exception cref="HtmlRenderLimitException">
+    /// The HTML passed a limit of the options. The exception names it. For <see cref="HtmlRenderOptions.LeftBehindLimit"/>
+    /// it was the HTML of earlier calls, and this HTML was not looked at.
+    /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The HTML cannot be rendered. The message says why: for example, there is no font at all, which
-    /// fails even where the HTML has no text, some text needs a font of the machine that cannot be embedded, or the elements are nested
-    /// too deeply.
+    /// fails even where the HTML has no text, some text needs a font of the machine that cannot be embedded, the elements are nested
+    /// too deeply, or the layout engine fails on the HTML. The inner exception is then that of the engine.
     /// </exception>
     public async Task<HtmlRenderResult> RenderAsync(string html, PdfDocument document, CancellationToken cancellationToken = default)
     {
@@ -110,35 +115,32 @@ public sealed class HtmlDocumentRenderer
         ArgumentNullException.ThrowIfNull(document);
         cancellationToken.ThrowIfCancellationRequested();
 
-        try
-        {
-            var run = new RenderRun(_timeLimit, cancellationToken);
-            return await run.StartAsync(() => AddPagesAsync(html, document, run)).ConfigureAwait(false);
-        }
-        catch (HtmlRenderException e)
-        {
-            // The engine wraps what went wrong once for each box around it, in a type no caller should see.
-            Exception cause = e;
-            while (cause is HtmlRenderException { InnerException: { } inner })
-                cause = inner;
-            throw new InvalidOperationException($"The HTML cannot be rendered. {cause.Message}", cause);
-        }
+        RenderRun.CheckLeftBehind(_leftBehindLimit);
+        var run = new RenderRun(_timeLimit, cancellationToken);
+        return await run.StartAsync(() => AddPagesAsync(html, document, run)).ConfigureAwait(false);
     }
 
     private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, RenderRun run)
     {
         var nesting = new NestingGuard();
         var resources = new DocumentResources(_resourceRules, nesting, run);
-        html = nesting.CheckHtml(html, resources.BaseAddress);
+        const string notRendered = "The HTML cannot be rendered.";
         try
         {
+            html = nesting.CheckHtml(html, resources.BaseAddress);
             return await AddPagesAsync(html, document, run, resources).ConfigureAwait(false);
         }
-        catch
+        catch (Exception e)
         {
             // What the engine made of it is not what went wrong.
             resources.ThrowIfFailed();
-            throw;
+            if (e is HtmlRenderLimitException || (e is InvalidOperationException && e.Message.StartsWith(notRendered, StringComparison.Ordinal)))
+                throw;
+            // HTML can make the engine fail with any exception. It wraps some once for each box around, in a type no caller should see.
+            var cause = e;
+            while (cause is HtmlRenderException { InnerException: { } inner })
+                cause = inner;
+            throw new InvalidOperationException($"{notRendered} {cause.Message}", cause);
         }
     }
 
@@ -157,6 +159,8 @@ public sealed class HtmlDocumentRenderer
             MarginLeftPoints = _margins.Left.Point,
             UserStyleSheet = PdfRenderContext.UserStyleSheet,
             RecordTextRuns = true,
+            // On a thread of its own the work may not go on where the nesting was not checked against the stack.
+            SynchronousOnly = RenderRun.HasThreads,
         }).ConfigureAwait(false);
         resources.ThrowIfFailed();
         context.CheckFallback();
@@ -175,7 +179,6 @@ public sealed class HtmlDocumentRenderer
         {
             var started = TimeProvider.System.GetTimestamp();
             await DrawPagesAsync(layout, context, resources, new PdfDocument()).ConfigureAwait(false);
-            resources.ThrowIfFailed();
             rehearsed = TimeProvider.System.GetElapsedTime(started);
         }
         run.TakeDocument(rehearsed);
@@ -194,15 +197,20 @@ public sealed class HtmlDocumentRenderer
             foreach (var laidOut in layout.Pages)
             {
                 resources.ThrowIfFailed();
-                var page = document.AddPage();
-                added.Add(page);
-                page.Width = XUnit.FromPoint(laidOut.WidthPoints);
-                page.Height = XUnit.FromPoint(laidOut.HeightPoints);
-                using var canvas = new PdfCanvas(context, document, XGraphics.FromPdfPage(page), laidOut.WidthPoints, laidOut.HeightPoints,
-                    orders[laidOut.Index], ofPage: true);
+                // The caller's document tells its caller of a new page, who can then throw anything.
+                var surface = resources.NoteFailure(() =>
+                {
+                    var page = document.AddPage();
+                    added.Add(page);
+                    page.Width = XUnit.FromPoint(laidOut.WidthPoints);
+                    page.Height = XUnit.FromPoint(laidOut.HeightPoints);
+                    return XGraphics.FromPdfPage(page);
+                });
+                using var canvas = new PdfCanvas(context, document, surface, laidOut.WidthPoints, laidOut.HeightPoints, orders[laidOut.Index], ofPage: true);
                 await layout.PaintPageAsync(laidOut.Index, canvas).ConfigureAwait(false);
                 canvas.Finish();
             }
+            resources.ThrowIfFailed();
         }
         catch
         {

@@ -120,6 +120,8 @@ internal sealed class PdfRenderContext : RenderContext
         _ = Fallback;
     }
 
+    public bool MarginBoxSizeHasVariable => _named.MarginBoxSizeHasVariable;
+
     /// <summary>Notes that the text of a page margin box is drawn in the font for a missing default family of the platform.</summary>
     public void NoteMarginBoxWithStandIn() => _marginBoxHasStandIn = true;
 
@@ -146,9 +148,23 @@ internal sealed class PdfRenderContext : RenderContext
 
     public override Uri BaseUri => _resources.BaseAddress;
 
+    /// <summary>The engine asks for this all through its layout, even where there is no text, so a call can end there.</summary>
+    public override double LayoutUnitsPerPoint
+    {
+        get
+        {
+            ThrowIfStopped();
+            return base.LayoutUnitsPerPoint;
+        }
+    }
+
     public override ValueTask<RNetworkResponse?> GetResourceStream(Uri uri) => _resources.LoadAsync(uri);
 
-    protected override PaintColor GetColorInt(string colorName) => _typefaces.GetColor(colorName);
+    protected override PaintColor GetColorInt(string colorName)
+    {
+        ThrowIfStopped();
+        return _typefaces.GetColor(colorName);
+    }
 
     protected override Image ImageFromStreamInt(Stream memoryStream) => _resources.DecodeImage(memoryStream);
 

@@ -67,7 +67,7 @@ internal sealed partial class PdfCanvas
                 }
             }
             KeepRun(run, str[from..to], font, visible ? shown : hidden, visible ? TextBrush(color) : new XSolidBrush(XColor.FromArgb(0, 0, 0, 0)),
-                new XPoint(x, baseline));
+                ToXPoint(x, baseline));
             x += part.Sum(glyph => glyph.Advance) * scale + part.Length * bolder;
         }
         return true;

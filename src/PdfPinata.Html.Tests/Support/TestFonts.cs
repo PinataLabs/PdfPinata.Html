@@ -59,6 +59,23 @@ internal static class TestFonts
         return font;
     }
 
+    /// <summary>The font with capital letters only. Its character map sends each small letter to a glyph that it does not have.</summary>
+    public static byte[] WithNoSmallLetters(byte[] font)
+    {
+        const ushort glyphOfA = 36, noGlyph = 60_000;
+        ushort[] map =
+        [
+            0, 1, 3, 1, 0, 12, // one table, for Windows and Unicode, at byte 12
+            4, 40, 0, 6, 4, 1, 2, // format 4, 40 bytes, three segments
+            'Z', 'z', 0xffff, 0, 'A', 'a', 0xffff, // where each segment ends and starts
+            unchecked((ushort)(glyphOfA - 'A')), noGlyph - 'a', 1, 0, 0, 0,
+        ];
+        var at = Tables(font).Single(table => table.Tag == "cmap").Offset;
+        foreach (var number in map)
+            BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan((at += 2) - 2), number);
+        return font;
+    }
+
     /// <summary>The font as WOFF2, with no table transformed.</summary>
     public static byte[] AsWoff2(byte[] font)
     {

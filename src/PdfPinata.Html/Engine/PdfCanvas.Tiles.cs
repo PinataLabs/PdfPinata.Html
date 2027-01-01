@@ -20,6 +20,7 @@ internal sealed partial class PdfCanvas
     {
         get
         {
+            context.ThrowIfStopped();
             DrawTiles();
             return _content;
         }

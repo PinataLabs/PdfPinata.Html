@@ -71,8 +71,11 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
     public override void PushTransform(Matrix3x2 matrix)
     {
         _contentBox = Turned(_contentBox, matrix);
-        var moved = ToXMatrix(matrix);
-        Content.Push(page => page.MultiplyTransform(moved), matrix);
+        var added = ToXMatrix(matrix);
+        if (CanBeSeen(added * target.Transform))
+            Content.Push(page => page.MultiplyTransform(added), matrix);
+        else
+            Content.Push(page => page.IntersectClip(default(XRect)), clip: default(Rect));
         // The engine moves the page before it clips to the content of it, and all else after.
         if (ofPage && _outerTransforms.Count == 0 && _clipStack.Count == 1)
             _toPage = matrix;
@@ -95,32 +98,28 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
     {
     }
 
-    public override GraphicsPath GetGraphicsPath() => new PdfPath();
+    public override GraphicsPath GetGraphicsPath()
+    {
+        context.ThrowIfStopped();
+        return new PdfPath();
+    }
 
     public Rect? Inked => Content.Inked;
 
-    /// <summary>
-    /// Writes the text of a page that is still to be written. Nothing may be drawn after it. Text that
-    /// cannot be written fails here and not in the paint of its box, where the engine would have
-    /// said so in its own exception. So it is said the same way.
-    /// </summary>
-    public void Finish()
+    /// <summary>Writes the text of a page that is still to be written. Nothing may be drawn after it.</summary>
+    public void Finish() => Content.Finish();
+
+    public override void Dispose()
     {
         try
         {
-            Content.Finish();
+            DrawTiles();
         }
-        catch (Exception e)
+        finally
         {
-            throw new HtmlRenderException("The text of a page cannot be written.", HtmlRenderErrorType.Paint, e);
+            _content.Dispose();
         }
     }
 
-    public override void Dispose() => Content.Dispose();
-
-    private static XRect ToXRect(Rect rect) => new(rect.X, rect.Y, Math.Max(rect.Width, 0), Math.Max(rect.Height, 0));
-
     private static XColor ToXColor(PaintColor color) => XColor.FromArgb(color.A, color.R, color.G, color.B);
-
-    private static XMatrix ToXMatrix(Matrix3x2 matrix) => new(matrix.M11, matrix.M12, matrix.M21, matrix.M22, matrix.M31, matrix.M32);
 }

@@ -106,9 +106,9 @@ internal sealed class PdfPath : GraphicsPath
             foreach (var command in contour.Commands)
             {
                 if (command.Kind == PathCommandKind.Line)
-                    path.AddLine(at.X, at.Y, command.End.X, command.End.Y);
+                    path.AddLine(PdfCanvas.ToXPoint(at), PdfCanvas.ToXPoint(command.End));
                 else
-                    path.AddBezier(at.X, at.Y, command.Control1.X, command.Control1.Y, command.Control2.X, command.Control2.Y, command.End.X, command.End.Y);
+                    path.AddBezier(PdfCanvas.ToXPoint(at), PdfCanvas.ToXPoint(command.Control1), PdfCanvas.ToXPoint(command.Control2), PdfCanvas.ToXPoint(command.End));
                 at = command.End;
             }
             if (contour.Closed && contour.Commands.Count > 0)

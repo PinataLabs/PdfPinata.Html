@@ -38,6 +38,20 @@ public class FailedCallTests
         document.Pages.Cast<PdfPage>().Should().ContainSingle().Which.Should().BeSameAs(cover);
     }
 
+    /// <summary>The engine asks for nothing more on a page with nothing on it, so the call looks once more at its end.</summary>
+    [Test]
+    public async Task A_call_that_is_cancelled_on_an_empty_last_page_does_not_succeed()
+    {
+        var (document, cover) = DocumentWithACover();
+        using var cancellation = new CancellationTokenSource();
+        document.PageGraphicsCreated += (_, _) => cancellation.Cancel();
+
+        var call = () => Renderers.Renderer.RenderAsync("<div style='height: 9pt'></div>", document, cancellation.Token);
+
+        await call.Should().ThrowAsync<OperationCanceledException>();
+        document.Pages.Cast<PdfPage>().Should().ContainSingle().Which.Should().BeSameAs(cover);
+    }
+
     [Test]
     public async Task HTML_the_engine_refuses_fails_with_an_exception_that_says_why()
     {

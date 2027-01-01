@@ -12,54 +12,106 @@ namespace PdfPinata.Html.Tests;
 
 public class LimitTests
 {
-    /// <summary>The engine reads this in one step of more than 20 seconds, in which it asks nothing of its host.</summary>
-    private static readonly string Slow = $"<style>p {{ font: {string.Concat(Enumerable.Repeat("1px/", 400))}serif }}</style><p>text</p>";
-
     private const string ThreePages = "<p>one</p><p style='break-before: page'>two</p><p style='break-before: page'>three</p>";
 
-    // Far more than the limit, for a busy machine, and far less than the engine takes.
+    // Far more than any limit here, for a busy machine.
     private static readonly TimeSpan Soon = TimeSpan.FromSeconds(15);
 
     [Test]
-    public async Task A_call_that_passes_the_time_limit_ends_near_it_while_the_engine_works_on()
+    public async Task A_call_that_passes_the_time_limit_ends_while_its_work_goes_on()
     {
         var (document, cover) = DocumentWithACover();
-        var started = Stopwatch.GetTimestamp();
+        using var work = new WorkThatDoesNotStop();
 
-        await ShouldPassAsync(nameof(HtmlRenderOptions.TimeLimit), options => With(options, timeLimit: TimeSpan.FromSeconds(1)), Slow, document);
+        await ShouldPassAsync(nameof(HtmlRenderOptions.TimeLimit), _ => work.Options(TimeSpan.FromSeconds(3)), WorkThatDoesNotStop.Html, document).WaitAsync(Soon);
 
-        Stopwatch.GetElapsedTime(started).Should().BeLessThan(Soon);
+        await work.Started.WaitAsync(Soon);
         document.Pages.Cast<PdfPage>().Should().ContainSingle().Which.Should().BeSameAs(cover);
     }
 
     [Test]
-    public async Task A_call_that_is_cancelled_ends_while_the_engine_works_on()
+    public async Task A_call_that_is_cancelled_ends_while_its_work_goes_on()
     {
         var (document, cover) = DocumentWithACover();
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-        var started = Stopwatch.GetTimestamp();
+        using var work = new WorkThatDoesNotStop();
+        using var cancellation = new CancellationTokenSource();
 
-        var call = () => Renderers.Renderer.RenderAsync(Slow, document, cancellation.Token);
+        var call = new HtmlDocumentRenderer(work.Options(Timeout.InfiniteTimeSpan)).RenderAsync(WorkThatDoesNotStop.Html, document, cancellation.Token);
+        await work.Started.WaitAsync(Soon);
+        cancellation.Cancel();
 
-        (await call.Should().ThrowAsync<OperationCanceledException>()).Which.CancellationToken.Should().Be(cancellation.Token);
-        Stopwatch.GetElapsedTime(started).Should().BeLessThan(Soon);
+        var ending = () => call.WaitAsync(Soon);
+        (await ending.Should().ThrowAsync<OperationCanceledException>()).Which.CancellationToken.Should().Be(cancellation.Token);
         document.Pages.Cast<PdfPage>().Should().ContainSingle().Which.Should().BeSameAs(cover);
     }
 
-    /// <summary>A page of 900,000 shadows is laid out at once and takes many seconds to draw.</summary>
+    /// <summary>
+    /// The engine lays out each of these boxes twice for each time it lays out the one around it, and so never ends. It
+    /// asks its host for something all that time.
+    /// </summary>
+    [Test]
+    public async Task A_call_is_refused_while_others_work_on_and_work_that_asks_for_something_has_ended_by_then()
+    {
+        var endless = string.Concat(Enumerable.Repeat("<div style='display: flex; flex-wrap: wrap'><div>a</div>", 40));
+        await ShouldPassAsync(nameof(HtmlRenderOptions.TimeLimit), options => With(options, timeLimit: TimeSpan.FromSeconds(1)), endless, new PdfDocument());
+        var renderer = new HtmlDocumentRenderer(new HtmlRenderOptions { Fonts = { Renderers.Fonts[0] }, LeftBehindLimit = 1 });
+        using (var work = new WorkThatDoesNotStop())
+        {
+            await ShouldPassAsync(nameof(HtmlRenderOptions.TimeLimit), _ => work.Options(TimeSpan.FromSeconds(3)), WorkThatDoesNotStop.Html, new PdfDocument());
+
+            var refusal = await RefusalAsync(until: refusal => refusal?.Message.Contains("in the background: 1.") == true);
+            refusal!.Limit.Should().Be(nameof(HtmlRenderOptions.LeftBehindLimit));
+            refusal.Message.Should().Contain("in the background: 1.");
+        }
+
+        (await RefusalAsync(until: refusal => refusal is null)).Should().BeNull();
+
+        async Task<HtmlRenderLimitException?> RefusalAsync(Func<HtmlRenderLimitException?, bool> until)
+        {
+            for (var started = Stopwatch.GetTimestamp(); ; await Task.Delay(100))
+            {
+                HtmlRenderLimitException? refusal = null;
+                try
+                {
+                    await renderer.RenderAsync("<p>x</p>", new PdfDocument());
+                }
+                catch (HtmlRenderLimitException e)
+                {
+                    refusal = e;
+                }
+                if (until(refusal) || Stopwatch.GetElapsedTime(started) > Soon)
+                    return refusal;
+            }
+        }
+    }
+
+    /// <summary>On busy processors a thread of low priority would not get to the end of ordinary HTML in time, and its call would count as one that does not stop.</summary>
+    [Test]
+    public async Task Work_has_a_lower_priority_only_once_it_does_not_stop()
+    {
+        using var work = new WorkThatDoesNotStop();
+
+        await ShouldPassAsync(nameof(HtmlRenderOptions.TimeLimit), _ => work.Options(TimeSpan.FromSeconds(3)), WorkThatDoesNotStop.Html, new PdfDocument());
+
+        var thread = await work.Started.WaitAsync(Soon);
+        thread.Priority.Should().Be(ThreadPriority.Normal);
+        for (var started = Stopwatch.GetTimestamp(); thread.Priority == ThreadPriority.Normal && Stopwatch.GetElapsedTime(started) < Soon; await Task.Delay(100))
+        {
+        }
+        thread.Priority.Should().Be(ThreadPriority.Lowest);
+    }
+
+    /// <summary>Is laid out at once. Each box is then drawn as a picture of a whole page, which takes many seconds together.</summary>
     [Test]
     public async Task A_call_that_passes_the_time_limit_while_it_draws_does_not_reach_the_document()
     {
-        var html = $"<style>div {{ height: 2px; box-shadow: {string.Join(',', Enumerable.Repeat("0 0 0 1px red", 3000))} }}</style>"
-            + string.Concat(Enumerable.Repeat("<div></div>", 300));
+        var html = string.Concat(Enumerable.Repeat("<div style='position: absolute; top: 0; width: 500pt; height: 700pt; filter: blur(9pt)'>x</div>", 2000));
         var (document, _) = DocumentWithACover();
         var added = 0;
         document.PageAdded += (_, _) => added++;
-        var started = Stopwatch.GetTimestamp();
 
-        await ShouldPassAsync(nameof(HtmlRenderOptions.TimeLimit), options => With(options, timeLimit: TimeSpan.FromSeconds(3)), html, document);
+        await ShouldPassAsync(nameof(HtmlRenderOptions.TimeLimit), options => With(options, timeLimit: TimeSpan.FromSeconds(3), totalPixels: long.MaxValue), html, document).WaitAsync(Soon);
 
-        Stopwatch.GetElapsedTime(started).Should().BeLessThan(Soon);
         added.Should().Be(0);
     }
 
@@ -184,6 +236,19 @@ public class LimitTests
         document.PageCount.Should().Be(0);
     }
 
+    /// <summary>Only the first picture of an animation is decoded, and it has the size of the whole.</summary>
+    [Test]
+    public async Task An_animated_image_counts_as_one_picture_of_its_whole_size()
+    {
+        static string Html(byte[] gif) => $"<img src='data:image/gif;base64,{Convert.ToBase64String(gif)}' width=10 height=10>";
+
+        await ShouldPassAsync(nameof(HtmlRenderOptions.ImagePixelLimit), options => options, Html(AnimatedGif(10_000, 8_000, pictures: 2)), new PdfDocument());
+        await ShouldPassAsync(nameof(HtmlRenderOptions.TotalImagePixelLimit), options => With(options, totalPixels: 9_000), Html(AnimatedGif(100, 100, pictures: 2)), new PdfDocument());
+
+        var result = await new HtmlDocumentRenderer(With(Renderers.Options(), totalPixels: 11_000)).RenderAsync(Html(AnimatedGif(100, 100, pictures: 50)), new PdfDocument());
+        result.MissingResources.Should().BeEmpty();
+    }
+
     [Test]
     public async Task Images_that_are_together_larger_than_the_limit_are_refused_and_one_used_twice_counts_once()
     {
@@ -281,6 +346,34 @@ public class LimitTests
         return changed;
     }
 
+    /// <summary>
+    /// A loader that holds the thread of the call, and heeds nothing. It stands for the engine in a
+    /// long step, and uses no processor for it.
+    /// </summary>
+    private sealed class WorkThatDoesNotStop : IDisposable
+    {
+        public const string Html = "<img src='https://example.com/a.png'>";
+
+        private readonly TaskCompletionSource<Thread> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _end = new();
+
+        /// <summary>The thread of the call, once it works.</summary>
+        public Task<Thread> Started => _started.Task;
+
+        public HtmlRenderOptions Options(TimeSpan timeLimit) => new()
+        {
+            Fonts = { Renderers.Fonts[0] }, TimeLimit = timeLimit,
+            ResourceLoader = (_, _) =>
+            {
+                _started.TrySetResult(Thread.CurrentThread);
+                _end.Task.Wait();
+                return ValueTask.FromResult(HtmlResource.Missing);
+            },
+        };
+
+        public void Dispose() => _end.SetResult();
+    }
+
     private static (PdfDocument Document, PdfPage Cover) DocumentWithACover()
     {
         var document = new PdfDocument();
@@ -295,6 +388,16 @@ public class LimitTests
         // 8 bits of grey for a pixel.
         header[8] = 8;
         return [0x89, .. "PNG\r\n\u001a\n"u8, .. Chunk("IHDR", header), .. Chunk("IDAT", data ?? []), .. Chunk("IEND", [])];
+    }
+
+    /// <summary>Each picture of it is one pixel in a corner.</summary>
+    private static byte[] AnimatedGif(ushort width, ushort height, int pictures)
+    {
+        var size = new byte[4];
+        BinaryPrimitives.WriteUInt16LittleEndian(size, width);
+        BinaryPrimitives.WriteUInt16LittleEndian(size.AsSpan(2), height);
+        byte[] picture = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0];
+        return [.. "GIF89a"u8, .. size, 0x80, 0, 0, 0, 0, 0, 255, 255, 255, .. Enumerable.Repeat(picture, pictures).SelectMany(bytes => bytes), 0x3b];
     }
 
     private static string RealPng(int width)

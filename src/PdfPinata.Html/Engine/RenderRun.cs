@@ -20,11 +20,19 @@ internal sealed class RenderRun
 {
     private const int Preparing = 0, HasDocument = 1, LeftBehind = 2;
 
+    // Long enough for the engine to ask for something, as it does all through its layout. A server whose calls are often cancelled then counts none.
+    private static readonly TimeSpan TimeToStop = TimeSpan.FromSeconds(5);
+
+    // Those of the whole process, because its processors and its memory are what they use.
+    private static readonly List<RenderRun> LeftBehindRuns = [];
+
     private readonly CancellationTokenSource _stop;
     private readonly CancellationToken _caller;
     private readonly TimeSpan _timeLimit;
     private readonly long _started = TimeProvider.System.GetTimestamp();
     private int _state = Preparing;
+    private long _leftAt;
+    private bool _isDone;
 
     public RenderRun(TimeSpan timeLimit, CancellationToken caller)
     {
@@ -41,9 +49,20 @@ internal sealed class RenderRun
     public bool CanBeLeftBehind => HasThreads && (_caller.CanBeCanceled || _timeLimit != Timeout.InfiniteTimeSpan);
 
     [UnsupportedOSPlatformGuard("browser")]
-    private static bool HasThreads => !OperatingSystem.IsBrowser();
+    public static bool HasThreads => !OperatingSystem.IsBrowser();
 
     private bool IsOver => Token.IsCancellationRequested || PassesTimeLimit(needed: TimeSpan.Zero);
+
+    /// <exception cref="HtmlRenderLimitException">As many calls as the limit, or more, were left behind and do not end.</exception>
+    public static void CheckLeftBehind(int limit)
+    {
+        int running;
+        lock (LeftBehindRuns)
+            running = LeftBehindRuns.Count(run => TimeProvider.System.GetElapsedTime(run._leftAt) > TimeToStop);
+        if (running >= limit)
+            throw new HtmlRenderLimitException(nameof(HtmlRenderOptions.LeftBehindLimit),
+                $"The HTML was not rendered. Earlier calls that were stopped still work in the background: {running}. That reaches the LeftBehindLimit of {limit}.");
+    }
 
     public Task<T> StartAsync<T>(Func<Task<T>> work)
     {
@@ -51,12 +70,8 @@ internal sealed class RenderRun
             return WorkHereAsync(work);
 
         var answer = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var leaving = Token.Register(() =>
-        {
-            if (Interlocked.CompareExchange(ref _state, LeftBehind, Preparing) == Preparing)
-                answer.TrySetException(WhyStopped());
-        });
-        new Thread(() =>
+        CancellationTokenRegistration leaving = default;
+        var thread = new Thread(() =>
         {
             try
             {
@@ -69,11 +84,50 @@ internal sealed class RenderRun
             }
             finally
             {
-                leaving.Dispose();
-                _stop.Dispose();
+                End();
             }
-        }, NestingGuard.StackSize) { IsBackground = true, Name = "PdfPinata.Html" }.Start();
+        }, NestingGuard.StackSize) { IsBackground = true, Name = "PdfPinata.Html" };
+        leaving = Token.Register(() =>
+        {
+            if (Interlocked.CompareExchange(ref _state, LeftBehind, Preparing) != Preparing)
+                return;
+            Leave(thread);
+            answer.TrySetException(WhyStopped());
+        });
+        try
+        {
+            thread.Start();
+        }
+        catch
+        {
+            End();
+            throw;
+        }
         return answer.Task;
+
+        void End()
+        {
+            leaving.Dispose();
+            _stop.Dispose();
+            lock (LeftBehindRuns)
+            {
+                _isDone = true;
+                LeftBehindRuns.Remove(this);
+            }
+        }
+    }
+
+    private void Leave(Thread thread)
+    {
+        lock (LeftBehindRuns)
+        {
+            if (_isDone)
+                return;
+            _leftAt = TimeProvider.System.GetTimestamp();
+            LeftBehindRuns.Add(this);
+            // Nobody waits for it any more. Only Windows heeds this.
+            thread.Priority = ThreadPriority.Lowest;
+        }
     }
 
     /// <summary>

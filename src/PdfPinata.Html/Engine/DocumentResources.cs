@@ -26,10 +26,11 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     public const int PixelsForAPattern = 1536, PatternPointsForAPixel = 16, PatternTilesForAPixel = 4;
 
     private readonly Dictionary<string, Task<HtmlResource>> _answers = [];
-    private readonly Dictionary<string, List<string>> _addressesByHash = [];
+    private readonly Dictionary<string, HashSet<string>> _addressesByHash = [];
     private readonly Dictionary<string, PdfImage?> _imageByHash = [];
-    private readonly List<string> _refused = [];
-    private readonly List<string> _missing = [];
+    // Each address once, in the order they came.
+    private readonly OrderedDictionary<string, bool> _refused = [];
+    private readonly OrderedDictionary<string, bool> _missing = [];
     private ExceptionDispatchInfo? _failure;
     private long _pixels;
     private long _picturePixels;
@@ -49,9 +50,9 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     /// </summary>
     public long LargestPicture => Math.Max(1, Math.Min(rules.ImagePixelLimit, rules.TotalImagePixelLimit / nesting.LevelsOfPictures));
 
-    public IReadOnlyList<string> Refused => _refused;
+    public IReadOnlyList<string> Refused => _refused.Keys;
 
-    public IReadOnlyList<string> Missing => _missing;
+    public IReadOnlyList<string> Missing => _missing.Keys;
 
     /// <summary>Throws what ended the call. The engine goes on without a frame, or an image in an SVG, whatever its loading threw.</summary>
     public void ThrowIfFailed()
@@ -96,8 +97,12 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         }
         if (image is null)
         {
-            foreach (var address in _addressesByHash.GetValueOrDefault(hash, ["an image in an SVG drawing"]))
+            if (!_addressesByHash.TryGetValue(hash, out var addresses))
+                addresses = ["an image in an SVG drawing"];
+            foreach (var address in addresses)
                 Note(_missing, address);
+            // Noted by now. Many addresses can have the same content.
+            addresses.Clear();
         }
         return image ?? throw new InvalidOperationException("The data is not an image that can be decoded.");
     }
@@ -155,8 +160,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         var hash = HashOf(content);
         if (!_addressesByHash.TryGetValue(hash, out var addresses))
             _addressesByHash[hash] = addresses = [];
-        if (!addresses.Contains(name))
-            addresses.Add(name);
+        addresses.Add(name);
         return new RNetworkResponse(isStyleSheet ? new MemoryStream(content, writable: false) : new ResourceStream(content, () => NoteFailure(Page)),
             // It asks only about these two types, and fails on a type it cannot parse, so it is given no other.
             new Dictionary<string, string[]> { ["Content-Type"] = [isStyleSheet ? "text/css" : isSvg ? "image/svg+xml" : "application/octet-stream"] });
@@ -259,12 +263,11 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
 
     private static string HashOf(byte[] content) => Convert.ToHexString(SHA256.HashData(content));
 
-    private static void Note(List<string> list, string address)
+    private static void Note(OrderedDictionary<string, bool> list, string address)
     {
         const int longest = 200;
         if (address.Length > longest)
             address = address[..longest] + "...";
-        if (!list.Contains(address))
-            list.Add(address);
+        list.TryAdd(address, true);
     }
 }

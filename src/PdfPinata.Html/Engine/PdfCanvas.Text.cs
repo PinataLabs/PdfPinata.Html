@@ -11,8 +11,11 @@ internal sealed partial class PdfCanvas
 {
     private const double DefaultSize = 11;
 
-    public override Size MeasureString(string str, Font font, ShapeSettings? features = null) =>
-        TextMeasurement.Measure(str, font.Typeface!, font.Size, font.SyntheticStyle, features ?? ShapeSettings.Default);
+    public override Size MeasureString(string str, Font font, ShapeSettings? features = null)
+    {
+        context.ThrowIfStopped();
+        return TextMeasurement.Measure(str, font.Typeface!, font.Size, font.SyntheticStyle, features ?? ShapeSettings.Default);
+    }
 
     public override void MeasureString(string str, Font font, double maxWidth, out int charFit, out double charFitWidth)
     {

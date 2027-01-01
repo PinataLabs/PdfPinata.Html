@@ -55,7 +55,7 @@ public class ArgumentTests
 
     public static IEnumerable<HtmlRenderOptions> OptionsThatMakeNoSense() =>
     [
-        new() { TimeLimit = TimeSpan.Zero }, new() { TimeLimit = TimeSpan.MaxValue }, new() { PageLimit = 0 }, new() { ImagePixelLimit = 0 },
+        new() { TimeLimit = TimeSpan.Zero }, new() { TimeLimit = TimeSpan.MaxValue }, new() { PageLimit = 0 }, new() { LeftBehindLimit = 0 }, new() { ImagePixelLimit = 0 },
         new() { TotalImagePixelLimit = -1 }, new() { BaseAddress = new Uri("folder/", UriKind.Relative) },
     ];
 

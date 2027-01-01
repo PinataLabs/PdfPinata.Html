@@ -82,9 +82,23 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
     {
     }
 
-    public override GraphicsPath GetGraphicsPath() => new PdfPath();
+    public override GraphicsPath GetGraphicsPath()
+    {
+        context.ThrowIfStopped();
+        return new PdfPath();
+    }
 
-    public override void Dispose() => Graphics.Dispose();
+    public override void Dispose()
+    {
+        try
+        {
+            DrawTiles();
+        }
+        finally
+        {
+            target.Dispose();
+        }
+    }
 
     private static XColor ToXColor(PaintColor color) => XColor.FromArgb(color.A, color.R, color.G, color.B);
 }

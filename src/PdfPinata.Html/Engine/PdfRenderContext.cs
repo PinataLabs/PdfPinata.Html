@@ -143,9 +143,23 @@ internal sealed class PdfRenderContext : RenderContext
 
     public override Uri BaseUri => _resources.BaseAddress;
 
+    /// <summary>The engine asks for this all through its layout, even where there is no text, so a call can end there.</summary>
+    public override double LayoutUnitsPerPoint
+    {
+        get
+        {
+            ThrowIfStopped();
+            return base.LayoutUnitsPerPoint;
+        }
+    }
+
     public override ValueTask<RNetworkResponse?> GetResourceStream(Uri uri) => _resources.LoadAsync(uri);
 
-    protected override PaintColor GetColorInt(string colorName) => _typefaces.GetColor(colorName);
+    protected override PaintColor GetColorInt(string colorName)
+    {
+        ThrowIfStopped();
+        return _typefaces.GetColor(colorName);
+    }
 
     protected override Image ImageFromStreamInt(Stream memoryStream) => _resources.DecodeImage(memoryStream);
 

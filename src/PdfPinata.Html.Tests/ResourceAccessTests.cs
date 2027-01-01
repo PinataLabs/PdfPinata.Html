@@ -152,6 +152,46 @@ public class ResourceAccessTests
         }
     }
 
+    /// <summary>The call waits for it on its own thread, and tells the engine that nothing may go on elsewhere.</summary>
+    [Test]
+    public async Task A_loader_that_answers_later_and_on_another_thread_gives_what_one_that_answers_at_once_does()
+    {
+        var atOnce = new HtmlDocumentRenderer(Renderers.Options(address => new HtmlResource(Visible(Path.GetFileName(address.AbsolutePath)))));
+        var options = new HtmlRenderOptions
+        {
+            PageSize = Renderers.Options().PageSize, Margins = Renderers.Options().Margins,
+            ResourceLoader = async (address, stop) =>
+            {
+                await Task.Delay(10, stop).ConfigureAwait(false);
+                return new HtmlResource(Visible(Path.GetFileName(address.AbsolutePath)));
+            },
+        };
+        foreach (var font in Renderers.Fonts)
+            options.Fonts.Add(font);
+        var later = new HtmlDocumentRenderer(options);
+
+        foreach (var (kind, _, html, _) in References.To(new Uri("https://example.com/")))
+        {
+            var (page, expected) = (await PageAsync(html, later), await PageAsync(html, atOnce));
+            page.Rgb.AsSpan().SequenceEqual(expected.Rgb).Should().BeTrue("of {0}", kind);
+        }
+    }
+
+    /// <summary>A list that is searched for each address takes minutes for these.</summary>
+    [Test]
+    public async Task Many_addresses_that_are_refused_or_not_there_are_listed_once_and_in_order()
+    {
+        const int count = 20_000;
+        var html = string.Concat(Enumerable.Range(0, count).Concat([0, 1]).Select(i => $"<img src='https://example.com/{i}' width=1 height=1>"));
+        var renderer = new HtmlDocumentRenderer(Renderers.Options(address => address.AbsolutePath.EndsWith('1') ? HtmlResource.Refused : new HtmlResource("no image"u8.ToArray())));
+
+        var result = await renderer.RenderAsync(html, new PdfDocument());
+
+        var addresses = Enumerable.Range(0, count).Select(i => $"https://example.com/{i}").ToLookup(address => address.EndsWith('1'));
+        result.RefusedResources.Should().Equal(addresses[true]);
+        result.MissingResources.Should().Equal(addresses[false]);
+    }
+
     [Test]
     public async Task What_one_loader_gives_is_not_seen_by_a_call_with_another()
     {

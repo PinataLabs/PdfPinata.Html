@@ -6188,7 +6188,7 @@
       "tests": 348,
       "engine": 166,
       "enginePrint": 167,
-      "shortfall": "41 tests. 35 are of font-palette: the glyphs of a colour font are not drawn in a PDF, and nothing says so. Three are of made-up bold, slanted or small capitals on a first letter, one of made-up bold on a combining mark, and one each of emoji and of raised figures. 50 more are in noGlyph and so not counted, though the engine passes them: their font, FontWithFancyFeatures.otf, has the characters, and the package draws the box for a missing glyph.",
+      "shortfall": "Six tests. Three are of made-up bold, slanted or small capitals on a first letter, one of made-up bold on a combining mark, and one each of emoji and of raised figures. 50 more are in noGlyph and so not counted, though the engine passes them: their font, FontWithFancyFeatures.otf, has the characters, and the package draws the box for a missing glyph.",
       "passing": [
         "css/css-fonts/cluster-matching-canonical-equivalence-001.html",
         "css/css-fonts/downloadable-font-in-iframe-print.html",

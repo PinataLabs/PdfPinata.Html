@@ -26,9 +26,9 @@ using (new AssertionScope())
 {
     text.Should().HaveCount(2);
     text[0].Should().ContainAll("Page 1 of 2", "Smoke test", "Set in the web font.", "Pinata", "12.50", "Sweets", "3.75");
-    text[^1].Should().ContainAll("Page 2 of 2", "The second page.");
+    text[^1].Should().ContainAll("Page 2 of 2", "The second page.", "\U0001F602", "\U0001F600");
 
-    fonts.Should().Equal("Liberation Sans", "Source Code Pro");
+    fonts.Should().Equal("Liberation Sans", "Pinata Colour V1", "Pinata Svg", "Source Code Pro");
     images.Should().HaveCount(5, "they are a PNG, a JPEG, a GIF, a WebP and the blur, whose size the engine chooses");
     images.Should().Contain([(128, 128), (478, 441)], "the PNG and the JPEG have these sizes");
     images.Where(size => size == (8, 8)).Should().HaveCount(2, "the GIF and the WebP have this size");
@@ -37,6 +37,7 @@ using (new AssertionScope())
     {
         ("the start of the gradient", 0, (0xcc, 0, 0)), ("the end of the gradient", 0, (0, 0, 0xcc)),
         ("the blurred box", 0, (0, 0x80, 0)), ("the SVG circle", 1, (0xff, 0xaa, 0)),
+        ("a glyph of the colour font with paints", 1, (0, 0xff, 0)), ("a glyph of the colour font with SVG drawings", 1, (0, 0, 0xff)),
     })
         pages[page].BoundsOf(colour).Should().NotBeNull($"page {page + 1} shows {part}");
 

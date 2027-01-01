@@ -13,10 +13,10 @@ internal static unsafe partial class Pdfium
 
     public static int PageCount(byte[] pdf) => Open(pdf, FPDF_GetPageCount);
 
-    public static IReadOnlyList<PageImage> Render(byte[] pdf, double dpi) => Open(pdf, document =>
+    public static IReadOnlyList<PageImage> Render(byte[] pdf, double dpi, int mostPages = int.MaxValue) => Open(pdf, document =>
     {
         var pages = new List<PageImage>();
-        for (var index = 0; index < FPDF_GetPageCount(document); index++)
+        for (var index = 0; index < Math.Min(FPDF_GetPageCount(document), mostPages); index++)
         {
             var page = FPDF_LoadPage(document, index);
             var width = (int)Math.Ceiling(FPDF_GetPageWidthF(page) * dpi / 72);

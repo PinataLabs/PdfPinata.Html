@@ -127,6 +127,29 @@ dotnet run --project src/PdfPinata.Html.BrowserComparison -c Release
 
 If you cloned without `--recurse-submodules`, run `git submodule update --init` before you build.
 
+## Web-platform-tests
+
+`src/PdfPinata.Html.Wpt` runs the print part of the [web-platform-tests](https://github.com/web-platform-tests/wpt) against the PDF. A test passes if its page looks like the page of its reference, pixel for pixel. CI runs every tenth test on a pull request, and all of them each Monday.
+
+```sh
+dotnet build src/PdfPinata.Html.Wpt -c Release
+dotnet run --project src/PdfPinata.Html.Wpt -c Release --no-build -- fetch
+dotnet run --project src/PdfPinata.Html.Wpt -c Release --no-build -- run
+```
+
+- `fetch` gets the files of one commit into `artifacts/wpt`, which git ignores. `tests.json` names the commit and the directories.
+- `run` takes about three minutes with 8 processes. `run --every 10` is the part that a pull request runs.
+- `run` fails if a directory passes fewer tests than `record.json` says. It also fails if a directory passes over 2% fewer than the layout engine does when it draws the tests itself, and the record has no reason in `shortfall`.
+- `STOPPED` means that the run is not complete: a test crashed, hung or used too much memory, or the files are not those of the commit. It is never a pass.
+- `raise` runs all the tests and writes the new passes to `record.json`. It refuses a lower count.
+- `run --only <part of a path> --pictures <folder>` runs a few tests and keeps their pages as PNG files.
+
+In the table that `run` prints, `engine` is what the engine passes when its own runner settings draw a screen, and `engine print` is what it passes when it draws the same pages as the package. A test in `no glyph` has a character that no font of the run has, and a test in `blank` shows nothing. Neither is a pass. There is no JavaScript, so a test in `needs script` is not run.
+
+Before you take a new version of the engine, run all the tests with it. Then run `raise`, `raise --with engine` and `raise --with engine-print`.
+
+The web-platform-tests have a [3-clause BSD licence](https://github.com/web-platform-tests/wpt/blob/master/LICENSE.md). None of their files is in this repository.
+
 ## Licence
 
 [MIT](LICENSE.md)

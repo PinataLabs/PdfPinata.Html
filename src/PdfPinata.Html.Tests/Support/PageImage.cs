@@ -10,6 +10,15 @@ internal sealed record PageImage(int Width, int Height, byte[] Rgb)
         return (Rgb[i], Rgb[i + 1], Rgb[i + 2]);
     }
 
+    /// <summary>The page with a rectangle of it made white.</summary>
+    public PageImage Without(int left, int top, int right, int bottom)
+    {
+        var rgb = (byte[])Rgb.Clone();
+        for (var y = top; y < bottom; y++)
+            rgb.AsSpan((y * Width + left) * 3, (right - left) * 3).Fill(255);
+        return this with { Rgb = rgb };
+    }
+
     /// <summary>
     /// Where a row of the page has the colour, between two of its columns: the first pixel of each
     /// stretch and the one after its last.

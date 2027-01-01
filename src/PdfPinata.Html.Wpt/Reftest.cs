@@ -21,6 +21,7 @@ internal sealed partial record Reftest(string Path, IReadOnlyList<Link> Links, b
 
     public static Reftest Parse(string path, string source)
     {
+        source = Comment().Replace(source, "");
         var folder = Checkout.FolderOf(path);
         var links = Tags().Matches(source).Select(tag => Attributes(tag.Value))
             .Where(tag => tag.ContainsKey("href") && tag.GetValueOrDefault("rel")?.Trim().ToLowerInvariant() is "match" or "mismatch")
@@ -103,6 +104,9 @@ internal sealed partial record Reftest(string Path, IReadOnlyList<Link> Links, b
 
     [GeneratedRegex("""(?<name>[a-zA-Z-]+)\s*=\s*(?:"(?<value>[^"]*)"|'(?<value>[^']*)'|(?<value>[^\s"'>]+))""")]
     private static partial Regex Attribute();
+
+    [GeneratedRegex("<!--.*?-->", RegexOptions.Singleline)]
+    private static partial Regex Comment();
 
     [GeneratedRegex(@"<(?:\w+:)?script\b|\breftest-wait\b", RegexOptions.IgnoreCase)]
     private static partial Regex Script();

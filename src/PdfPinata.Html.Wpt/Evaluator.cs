@@ -30,7 +30,7 @@ internal sealed class Evaluator(Checkout checkout, IPageRenderer renderer)
     private const string BlankPage = "about:blank";
     private const int RememberedFiles = 24;
 
-    // A PDF writes a colour in thousandths, which is not always the same one of 256 levels again.
+    // The pictures of a page and its reference can show one colour a level of 256 apart, which nobody can see.
     private const int Rounding = 1;
 
     private readonly Dictionary<(string, bool), Drawing> _remembered = [];
@@ -42,9 +42,12 @@ internal sealed class Evaluator(Checkout checkout, IPageRenderer renderer)
         {
             var test = Parse(path);
             var drawing = await DrawAsync(path, test.Print);
-            var failure = await FailureAsync(test, drawing);
-            var references = await Task.WhenAll(test.Links.Select(link => DrawAsync(link.Path, test.Print)));
-            var outcome = references.Append(drawing).Any(drawn => drawn.MissesGlyph) ? Outcome.NoGlyph
+            var failure = await FailureAsync(test, drawing, []);
+            // One after another: a renderer draws one page at a time.
+            var missesGlyph = drawing.MissesGlyph;
+            foreach (var link in test.Links)
+                missesGlyph |= (await DrawAsync(link.Path, test.Print)).MissesGlyph;
+            var outcome = missesGlyph ? Outcome.NoGlyph
                 : failure is not null ? Outcome.Fail
                 : Selected(test, path, drawing).All(IsBlank) ? Outcome.Blank
                 : Outcome.Pass;
@@ -56,40 +59,29 @@ internal sealed class Evaluator(Checkout checkout, IPageRenderer renderer)
         }
     }
 
-    /// <summary>Why the test fails: it has to look like one of its matches, and like none of its mismatches.</summary>
-    private async Task<string?> FailureAsync(Reftest test, Drawing drawing)
+    /// <summary>
+    /// Why a file fails: it has to look like one of its matches, and like none of its mismatches. A
+    /// match can have references of its own, and has to keep the same rule.
+    /// </summary>
+    /// <param name="before">The files that led here, which are not gone back to.</param>
+    private async Task<string?> FailureAsync(Reftest file, Drawing drawing, string[] before)
     {
         string? failure = null;
-        foreach (var link in test.Links.Where(link => link.Match))
+        foreach (var link in file.Links.Where(link => link.Match && !before.Contains(link.Path)))
         {
-            failure = await DifferenceAsync(test, drawing, link.Path, [test.Path]);
+            var expected = await DrawAsync(link.Path, file.Print);
+            failure = Compare(Selected(file, file.Path, drawing), Selected(file, link.Path, expected), file.FuzzyFor(link.Path)) is { } difference
+                ? $"{difference} from {link.Path}"
+                : await FailureAsync(Parse(link.Path) with { Print = file.Print }, expected, [.. before, file.Path]);
             if (failure is null)
                 break;
         }
         if (failure is not null)
             return failure;
-        foreach (var link in test.Links.Where(link => !link.Match))
-            if (Compare(Selected(test, test.Path, drawing), Selected(test, link.Path, await DrawAsync(link.Path, test.Print)), test.FuzzyFor(link.Path)) is null)
-                return $"looks the same as {link.Path}";
+        foreach (var link in file.Links.Where(link => !link.Match))
+            if (Compare(Selected(file, file.Path, drawing), Selected(file, link.Path, await DrawAsync(link.Path, file.Print)), file.FuzzyFor(link.Path)) is null)
+                return $"{file.Path} looks the same as {link.Path}";
         return null;
-    }
-
-    private async Task<string?> DifferenceAsync(Reftest owner, Drawing drawing, string reference, string[] before)
-    {
-        var expected = await DrawAsync(reference, owner.Print);
-        if (Compare(Selected(owner, owner.Path, drawing), Selected(owner, reference, expected), owner.FuzzyFor(reference)) is { } difference)
-            return $"{difference} from {reference}";
-
-        // A reference can have references of its own, which the test then has to look like too.
-        var next = Parse(reference) with { Print = owner.Print };
-        string? failure = null;
-        foreach (var link in next.Links.Where(link => link.Match && !before.Contains(link.Path)))
-        {
-            failure = await DifferenceAsync(next, expected, link.Path, [.. before, reference]);
-            if (failure is null)
-                break;
-        }
-        return failure;
     }
 
     private static string? Compare(IReadOnlyList<PageImage> pages, IReadOnlyList<PageImage> expected, Fuzzy allowed)

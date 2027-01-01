@@ -37,10 +37,17 @@ internal sealed class TestRun(TestSet set, PoolOptions pool, string recordFile, 
                 lower = true;
                 Console.WriteLine($"LOWER. {directory.Name} passes {passing.Count} tests, and the record has {before.Count}.");
             }
-            if (every == 1 && known.NeedsExplaining(passing.Count))
+            // A part of the tests cannot be held against the engine's count of them all, so the record's own count is.
+            var passes = every == 1 ? passing.Count : known.Passing.Count;
+            if (known.Engine is null)
             {
                 unexplained = true;
-                Console.WriteLine($"UNEXPLAINED. {directory.Name} passes {passing.Count} tests and the engine {known.Engine}, and the record does not say why.");
+                Console.WriteLine($"NOT COMPARED. The record has no count of the engine for {directory.Name}. Run raise --with engine.");
+            }
+            else if (known.NeedsExplaining(passes))
+            {
+                unexplained = true;
+                Console.WriteLine($"UNEXPLAINED. {directory.Name} passes {passes} tests and the engine {known.Engine}, and the record does not say why.");
             }
         }
         if (!lower && !unexplained)
@@ -60,6 +67,9 @@ internal sealed class TestRun(TestSet set, PoolOptions pool, string recordFile, 
         {
             var before = old.Directories.GetValueOrDefault(directory.Name) ?? new DirectoryRecord(directory.Tests);
             var passing = directory.Of(Outcome.Pass);
+            if (ours)
+                foreach (var test in before.Passing.Except(passing))
+                    Console.WriteLine($"lost {test}");
             if (ours && passing.Count < before.Passing.Count)
             {
                 Console.WriteLine($"LOWER. {directory.Name} passes {passing.Count} tests, and the record has {before.Passing.Count}. Nothing is written.");

@@ -9,6 +9,8 @@ internal static class Worker
     // The stack a thread has by default differs between Windows and Linux, and so would the depth of elements that ends the process.
     private const int StackSize = 16 * 1024 * 1024;
 
+    public static readonly string[] Renderers = ["pinata", "engine", "engine-print", "faults"];
+
     public static int Run(string folder, string renderer, string? pictures)
     {
         var answers = Console.Out;

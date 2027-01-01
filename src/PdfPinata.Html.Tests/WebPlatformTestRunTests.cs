@@ -13,6 +13,8 @@ public class WebPlatformTestRunTests
 
     private static string Test(string body, string links = "<link rel='match' href='green-ref.html'>") => $"<!DOCTYPE html>{links}<body style='margin: 0'>{body}";
 
+    private static string Frame(string page) => $"<iframe src='{page}' style='border: 0; width: 200px; height: 200px'></iframe>";
+
     private static WptFixture Passing() => new(("css/a/pass.html", Test(Green)), ("css/a/green-ref.html", Test(Green, "")));
 
     private static WptFixture Raised()
@@ -20,6 +22,7 @@ public class WebPlatformTestRunTests
         var fixture = Passing();
         fixture.Run("fetch").Code.Should().Be(0);
         fixture.Run("raise").Code.Should().Be(0);
+        fixture.EditRecord(record => record["directories"]!["css/a"]!["engine"] = 1);
         return fixture;
     }
 
@@ -35,6 +38,8 @@ public class WebPlatformTestRunTests
             ("no-mismatch.html", "Fail", Test(Green, "<link rel='mismatch' href='green-ref.html'>")),
             ("claims-red-ref.html", "Fail", Test(Green, "<link rel='match' href='red-ref.html'>")),
             ("match-of-a-reference.html", "Fail", Test(Green, "<link rel='match' href='claims-red-ref.html'>")),
+            ("mismatch-of-a-reference.html", "Fail", Test(Green, "<link rel='match' href='no-mismatch.html'>")),
+            ("script-in-a-comment.html", "Pass", Test(Green + "<!-- <script></script> -->")),
             ("fuzzy.html", "Pass", Test(Green, "<link rel='match' href='red-ref.html'><meta name='fuzzy' content='maxDifference=0-255;totalPixels=0-10000'>")),
             ("fuzzy-short.html", "Fail", Test(Green, "<link rel='match' href='red-ref.html'><meta name='fuzzy' content='red-ref.html:0-255;0-9999'>")),
             ("blank.html", "Blank", Test("", "<link rel='match' href='blank-ref.html'>")),
@@ -45,14 +50,22 @@ public class WebPlatformTestRunTests
             ("later-pages-print.html", "Pass", Test(Red + NewPage + Green, "<link rel='match' href='green-ref.html'><meta name='reftest-pages' content='2-'>")),
             ("linked.html", "Pass", Test("<div></div>", "<link rel='stylesheet' href='support/green.css'><link rel='match' href='green-ref.html'>")),
             ("xhtml.xht", "Pass", $"""<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title/><link rel="match" href="green-ref.html"/></head><body style="margin: 0">{Green}</body></html>"""),
+            ("xhtml-frame.html", "Pass", Test(Frame("support/green.xht"), "<link rel='match' href='frame-ref.html'>")),
+            ("outside-the-checkout.html", "Fail", Test("<div></div>", "<link rel='stylesheet' href='..%2f..%2f..%2foutside.css'><link rel='match' href='green-ref.html'>")),
+            ("in-the-folder-of-git.html", "Fail", Test("<div></div>", "<link rel='stylesheet' href='/.git/green.css'><link rel='match' href='green-ref.html'>")),
         ];
         using var fixture = new WptFixture([.. tests.Select(test => ("css/a/" + test.Name, test.Content)),
             ("css/a/green-ref.html", Test(Green, "")), ("css/a/red-ref.html", Test(Red, "")), ("css/a/blank-ref.html", Test("", "")),
             ("css/a/other-no-glyph-ref.html", Test("&#x4e2e;", "")),
             ("css/a/support/green.css", "@import 'size.css'; div { background: url(green.svg) }"), ("css/a/support/size.css", "div { width: 100px; height: 100px }"),
             ("css/a/support/green.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><rect width='100' height='100' fill='green'/></svg>"),
+            ("css/a/frame-ref.html", Test(Frame("support/green.html"), "")), ("css/a/support/green.html", Test(Green, "")),
+            ("css/a/support/green.xht", $"""<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body style="margin: 0">{Green}</body></html>"""),
             ("css/a/script.html", Test(Green + "<script></script>"))]);
         fixture.Run("fetch").Code.Should().Be(0);
+        const string greenBox = "div { width: 100px; height: 100px; background: green }";
+        File.WriteAllText(Path.Combine(fixture.Checkout, "..", "outside.css"), greenBox);
+        File.WriteAllText(Path.Combine(fixture.Checkout, ".git", "green.css"), greenBox);
 
         var (code, output) = fixture.Run("run", "--only", "css/a/");
 
@@ -96,11 +109,44 @@ public class WebPlatformTestRunTests
         using var fixture = Raised();
         fixture.EditRecord(record => record["directories"]!["css/a"]!["engine"] = 2);
         var unexplained = fixture.Run("run");
+        var part = fixture.Run("run", "--every", "10");
         fixture.EditRecord(record => record["directories"]!["css/a"]!["shortfall"] = "A reason.");
 
         unexplained.Code.Should().Be(1);
         unexplained.Output.Should().Contain("UNEXPLAINED. css/a");
+        part.Code.Should().Be(1);
+        part.Output.Should().Contain("UNEXPLAINED. css/a");
         fixture.Run("run").Code.Should().Be(0);
+    }
+
+    [Test]
+    public void A_directory_that_the_engine_was_not_run_on_fails()
+    {
+        using var fixture = Passing();
+        fixture.Run("fetch").Code.Should().Be(0);
+        fixture.Run("raise").Code.Should().Be(0);
+
+        var notCompared = fixture.Run("run");
+        fixture.Run("raise", "--with", "engine").Code.Should().Be(0);
+
+        notCompared.Code.Should().Be(1);
+        notCompared.Output.Should().Contain("NOT COMPARED. The record has no count of the engine for css/a.").And.NotContain("COMPLETE");
+        fixture.Run("run").Code.Should().Be(0);
+    }
+
+    [Test]
+    [Arguments("--every", "0")]
+    [Arguments("--every", "ten")]
+    [Arguments("--time-limit", "-1")]
+    [Arguments("--with", "engin")]
+    public void A_wrong_option_is_refused_before_anything_runs(string option, string value)
+    {
+        using var fixture = Passing();
+
+        var (code, output) = fixture.Run("run", option, value);
+
+        code.Should().Be(3);
+        output.Should().Contain("Ends with 0 where no count is lower");
     }
 
     [Test]
@@ -151,6 +197,11 @@ public class WebPlatformTestRunTests
         fixture.Run("run").Should().Match<(int Code, string Output)>(run => run.Code == 2 && run.Output.Contains("is not what commit"));
         fixture.Run("fetch").Code.Should().Be(0);
         fixture.Run("run").Code.Should().Be(0);
+
+        var added = Path.Combine(fixture.Checkout, "css", "a", "added.css");
+        File.WriteAllText(added, "");
+        fixture.Run("run").Should().Match<(int Code, string Output)>(run => run.Code == 2 && run.Output.Contains("is not what commit"));
+        File.Delete(added);
 
         fixture.WriteTests(new string('0', 40), "css/a");
         fixture.Run("fetch").Should().Match<(int Code, string Output)>(run => run.Code == 2 && run.Output.Contains("STOPPED"));

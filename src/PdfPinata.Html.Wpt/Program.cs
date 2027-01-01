@@ -23,18 +23,21 @@ const string Usage = """
     """;
 
 string[] names = ["every", "only", "with", "workers", "time-limit", "results", "pictures", "checkout", "tests", "record"];
-var given = args.Skip(1).Chunk(2).ToArray();
+var given = args.Skip(1).Chunk(2).Where(pair => pair.Length == 2 && pair[0].StartsWith("--", StringComparison.Ordinal)).ToLookup(pair => pair[0][2..], pair => pair[1]);
+var options = given.ToDictionary(option => option.Key, option => option.First());
+string Option(string name, string otherwise) => options.GetValueOrDefault(name, otherwise);
+int? Count(string name, int otherwise) => !options.TryGetValue(name, out var text) ? otherwise : int.TryParse(text, out var count) && count > 0 ? count : null;
+
+var checkout = Option("checkout", "artifacts/wpt");
+var renderer = Option("with", "pinata");
+var (every, workers, seconds) = (Count("every", 1), Count("workers", Math.Min(Environment.ProcessorCount, 8)), Count("time-limit", 60));
 if (args.Length == 0 || args[0] is not ("fetch" or "run" or "raise" or "worker")
-    || given.Any(pair => pair.Length != 2 || !pair[0].StartsWith("--", StringComparison.Ordinal) || !names.Contains(pair[0][2..])))
+    || given.Sum(option => option.Count()) * 2 != args.Length - 1 || given.Any(option => option.Count() > 1 || !names.Contains(option.Key))
+    || every is null || workers is null || seconds is null || !Worker.Renderers.Contains(renderer))
 {
     Console.Error.WriteLine(Usage);
     return 3;
 }
-var options = given.ToDictionary(pair => pair[0][2..], pair => pair[1]);
-string Option(string name, string otherwise) => options.GetValueOrDefault(name, otherwise);
-
-var checkout = Option("checkout", "artifacts/wpt");
-var renderer = Option("with", "pinata");
 if (args[0] == "worker")
     return Worker.Run(checkout, renderer, options.GetValueOrDefault("pictures"));
 
@@ -46,9 +49,8 @@ try
         Checkout.Fetch(set, checkout);
         return 0;
     }
-    var pool = new PoolOptions(checkout, renderer, options.GetValueOrDefault("pictures"), int.Parse(Option("workers", $"{Math.Min(Environment.ProcessorCount, 8)}")),
-        TimeSpan.FromSeconds(double.Parse(Option("time-limit", "60"))));
-    var run = new TestRun(set, pool, Option("record", "src/PdfPinata.Html.Wpt/record.json"), int.Parse(Option("every", "1")),
+    var pool = new PoolOptions(checkout, renderer, options.GetValueOrDefault("pictures"), workers.Value, TimeSpan.FromSeconds(seconds.Value));
+    var run = new TestRun(set, pool, Option("record", "src/PdfPinata.Html.Wpt/record.json"), every.Value,
         options.GetValueOrDefault("only"), options.GetValueOrDefault("results"));
     return args[0] == "run" ? await run.CheckAsync() : await run.RaiseAsync();
 }

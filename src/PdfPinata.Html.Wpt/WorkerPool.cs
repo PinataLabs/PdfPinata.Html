@@ -14,6 +14,7 @@ internal sealed class WorkerPool(PoolOptions options)
     private const int TestsInAProcess = 400;
     private const long HeapLimit = 1L << 30;
     private const long MemoryLimit = 2L << 30;
+    private const int ErrorLinesKept = 4;
 
     public async Task<IReadOnlyList<TestResult>> RunAsync(IReadOnlyList<string> tests)
     {
@@ -70,8 +71,8 @@ internal sealed class WorkerPool(PoolOptions options)
             _process = Process.Start(start)!;
             _process.ErrorDataReceived += (_, line) =>
             {
-                // A stack overflow writes every frame, and the first lines say what happened.
-                if (line.Data is { Length: > 0 } && _errors.Count < 4)
+                // A process that ends says why first, and then where, which can be long.
+                if (line.Data is { Length: > 0 } && _errors.Count < ErrorLinesKept)
                     _errors.Enqueue(line.Data);
             };
             _process.BeginErrorReadLine();
@@ -82,14 +83,14 @@ internal sealed class WorkerPool(PoolOptions options)
         public async Task<TestResult> EvaluateAsync(string test)
         {
             _evaluated++;
+            _errors.Clear();
             var answer = AskAsync(test);
             var clock = Stopwatch.StartNew();
             while (await Task.WhenAny(answer, Task.Delay(250)) != answer)
             {
                 if (clock.Elapsed > _timeLimit)
                     return End(test, Outcome.TimeOut, $"no answer in {_timeLimit.TotalSeconds:0} s");
-                _process.Refresh();
-                if (!_process.HasExited && _process.WorkingSet64 > MemoryLimit)
+                if (UsesTooMuchMemory())
                     return End(test, Outcome.OutOfMemory, $"more than {MemoryLimit >> 20} MB");
             }
             if (await answer is not { } line)
@@ -101,6 +102,20 @@ internal sealed class WorkerPool(PoolOptions options)
             var result = JsonSerializer.Deserialize<TestResult>(line)!;
             _ended = result.Outcome == Outcome.OutOfMemory;
             return result;
+        }
+
+        private bool UsesTooMuchMemory()
+        {
+            try
+            {
+                _process.Refresh();
+                return !_process.HasExited && _process.WorkingSet64 > MemoryLimit;
+            }
+            catch (InvalidOperationException)
+            {
+                // The process ended between the two questions. Its missing answer says so next.
+                return false;
+            }
         }
 
         private async Task<string?> AskAsync(string test)

@@ -11,8 +11,8 @@ namespace PdfPinata.Html.Tests;
 /// <para>
 /// The long invoice and the sustainability report draw differently from the trial's files in one
 /// thing. Their page headers and footers name Liberation Sans, where the trial's named no font and
-/// were drawn with a font of the machine. The two invoices also have a fallback font and a role on
-/// the totals table, which change no pixel.
+/// were drawn with a font of the machine. All five also name a generic font after their own, and the
+/// totals tables and the table of holdings have a role. Neither changes a pixel.
 /// </para>
 /// <para>
 /// The credit note, the investment statement and the sustainability report have limits of one more

@@ -16,47 +16,50 @@ internal sealed partial class PdfCanvas
             return null;
         var form = new XForm(document, new XSize(Math.Max(width, 1), Math.Max(height, 1)));
         // The engine reads the transform of a tile's canvas to place what it draws there against the page.
-        var canvas = new PdfCanvas(context, document, XGraphics.FromForm(form), width, height) { _transform = _transform };
-        return (canvas, new PdfTile(width, height, form));
+        var canvas = new PdfCanvas(context, document, XGraphics.FromForm(form), width, height, order) { _transform = _transform, _reads = _reads };
+        return (canvas, new PdfTile(width, height, form, canvas));
     }
 
-    public override void DrawImageWithOpacity(Image image, Rect destRect, double opacity, PaintBlendMode blendMode = PaintBlendMode.Normal)
+    public override void DrawImageWithOpacity(Image image, Rect destRect, double opacity, PaintBlendMode blendMode = PaintBlendMode.Normal) =>
+        Show(destRect, page => PlaceWithOpacity(page, image, destRect, opacity, blendMode), image);
+
+    private void PlaceWithOpacity(XGraphics page, Image image, Rect destRect, double opacity, PaintBlendMode blendMode)
     {
-        Graphics.Save();
-        Graphics.BlendMode = ToXBlendMode(blendMode);
-        using (Graphics.BeginTransparencyGroup(ToXRect(destRect), Math.Clamp(opacity, 0, 1)))
-            Place(image, destRect);
-        Graphics.Restore();
+        page.Save();
+        page.BlendMode = ToXBlendMode(blendMode);
+        using (page.BeginTransparencyGroup(ToXRect(destRect), Math.Clamp(opacity, 0, 1)))
+            Place(page, image, destRect);
+        page.Restore();
     }
 
     public override void DrawImageMasked(Image image, Image maskImage, Rect destRect) =>
-        PlaceThrough(RecordMask(maskImage, destRect, XSoftMaskKind.Luminosity), image, destRect);
+        Show(destRect, page => PlaceThrough(page, RecordMask(page, maskImage, destRect, XSoftMaskKind.Luminosity), image, destRect), image, maskImage);
 
-    public override void DrawImageAlphaMasked(Image image, Image maskImage, Rect destRect, bool invert = false)
+    public override void DrawImageAlphaMasked(Image image, Image maskImage, Rect destRect, bool invert = false) => Show(destRect, page =>
     {
-        var shape = RecordMask(maskImage, destRect, XSoftMaskKind.Alpha);
+        var shape = RecordMask(page, maskImage, destRect, XSoftMaskKind.Alpha);
         if (!invert)
         {
-            PlaceThrough(shape, image, destRect);
+            PlaceThrough(page, shape, image, destRect);
             return;
         }
 
         // PdfPinata has no way to invert a mask.
         var bounds = ToXRect(destRect);
         XSoftMask inverse;
-        using (Graphics.BeginSoftMask(bounds, XSoftMaskKind.Luminosity, out inverse))
-            PaintClearness(shape, bounds);
-        PlaceThrough(inverse, image, destRect);
-    }
+        using (page.BeginSoftMask(bounds, XSoftMaskKind.Luminosity, out inverse))
+            PaintClearness(page, shape, bounds);
+        PlaceThrough(page, inverse, image, destRect);
+    }, image, maskImage);
 
-    public override void DrawImageBlendedOver(Image top, Image bottom, Rect destRect, PaintBlendMode blendMode)
+    public override void DrawImageBlendedOver(Image top, Image bottom, Rect destRect, PaintBlendMode blendMode) => Show(destRect, page =>
     {
-        using (Graphics.BeginTransparencyGroup(ToXRect(destRect)))
+        using (page.BeginTransparencyGroup(ToXRect(destRect)))
         {
-            Place(bottom, destRect);
-            DrawImageWithOpacity(top, destRect, 1, blendMode);
+            Place(page, bottom, destRect);
+            PlaceWithOpacity(page, top, destRect, 1, blendMode);
         }
-    }
+    }, top, bottom);
 
     /// <summary>
     /// Draws a tile with its colours changed. PdfPinata has no function to run colours through, so
@@ -72,56 +75,56 @@ internal sealed partial class PdfCanvas
     /// or takes it from the colours, is followed in its colours only.
     /// </para>
     /// </summary>
-    public override void DrawImageWithColorMatrix(Image image, Rect destRect, ColorMatrix matrix)
+    public override void DrawImageWithColorMatrix(Image image, Rect destRect, ColorMatrix matrix) => Show(destRect, page =>
     {
         var bounds = ToXRect(destRect);
-        var shape = RecordMask(image, destRect, XSoftMaskKind.Alpha);
-        using (Graphics.BeginTransparencyGroup(bounds, Math.Clamp(matrix.Linear.M44, 0, 1)))
-        using (Graphics.ApplySoftMask(shape))
+        var shape = RecordMask(page, image, destRect, XSoftMaskKind.Alpha);
+        using (page.BeginTransparencyGroup(bounds, Math.Clamp(matrix.Linear.M44, 0, 1)))
+        using (page.ApplySoftMask(shape))
         {
-            Graphics.DrawRectangle(XBrushes.Black, bounds);
-            Place(image, destRect);
-            Graphics.BlendMode = XBlendMode.ColorDodge;
-            using (Graphics.BeginTransparencyGroup(bounds))
-                PaintClearness(shape, bounds);
+            page.DrawRectangle(XBrushes.Black, bounds);
+            Place(page, image, destRect);
+            page.BlendMode = XBlendMode.ColorDodge;
+            using (page.BeginTransparencyGroup(bounds))
+                PaintClearness(page, shape, bounds);
 
             foreach (var layer in ToneLayers.For(matrix))
             {
-                Graphics.BlendMode = layer.Mode;
-                Graphics.DrawRectangle(new XSolidBrush(layer.Colour), bounds);
+                page.BlendMode = layer.Mode;
+                page.DrawRectangle(new XSolidBrush(layer.Colour), bounds);
             }
         }
-    }
+    }, image);
 
     /// <summary>Paints white where the shape is clear, black where it is opaque and the grey between where it is between.</summary>
-    private void PaintClearness(XSoftMask shape, XRect bounds)
+    private static void PaintClearness(XGraphics page, XSoftMask shape, XRect bounds)
     {
-        Graphics.DrawRectangle(XBrushes.White, bounds);
-        using (Graphics.ApplySoftMask(shape))
-            Graphics.DrawRectangle(XBrushes.Black, bounds);
+        page.DrawRectangle(XBrushes.White, bounds);
+        using (page.ApplySoftMask(shape))
+            page.DrawRectangle(XBrushes.Black, bounds);
     }
 
     public override void PushBlendMode(PaintBlendMode mode)
     {
-        Graphics.Save();
-        Graphics.BlendMode = ToXBlendMode(mode);
+        var blend = ToXBlendMode(mode);
+        Content.Push(page => page.BlendMode = blend);
     }
 
-    public override void PopBlendMode() => Graphics.Restore();
+    public override void PopBlendMode() => Content.Pop();
 
-    private XSoftMask RecordMask(Image maskImage, Rect destRect, XSoftMaskKind kind)
+    private XSoftMask RecordMask(XGraphics page, Image maskImage, Rect destRect, XSoftMaskKind kind)
     {
-        using (Graphics.BeginSoftMask(ToXRect(destRect), kind, out var mask))
+        using (page.BeginSoftMask(ToXRect(destRect), kind, out var mask))
         {
-            Place(maskImage, destRect);
+            Place(page, maskImage, destRect);
             return mask;
         }
     }
 
-    private void PlaceThrough(XSoftMask mask, Image image, Rect destRect)
+    private void PlaceThrough(XGraphics page, XSoftMask mask, Image image, Rect destRect)
     {
-        using (Graphics.ApplySoftMask(mask))
-            Place(image, destRect);
+        using (page.ApplySoftMask(mask))
+            Place(page, image, destRect);
     }
 
     /// <summary>

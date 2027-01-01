@@ -13,6 +13,8 @@ How to render HTML, and what each option does. [The README](../README.md) has a 
 - A blur, a soft shadow, the other filters, and a conic gradient are drawn as pictures. `HtmlRenderOptions.EffectResolution` sets their resolution, and the default is 150 pixels per inch. The text under a filter can still be selected and searched.
 - A background cut to the shape of its text (`background-clip: text`) is drawn as shapes, and its text can be selected and searched. Where the font has no outlines, the whole background is painted.
 - An SVG `<pattern>` fill is not drawn yet, and `mix-blend-mode: plus-lighter` paints as normal. A mask does not hide a child that has an opacity or a filter of its own.
+- Text that you copy or extract from a page reads in the order of the HTML. The footnotes of the page come after its other text, and its page headers and footers come last.
+- Some text still reads in the order in which the page is painted, which can put a table before the text around it. This is text that something painted later touches or covers. Examples are the text of a table cell whose border touches the letters, the text of a table in a rotated box, and text under a positioned box. A PDF reader can also change the order. PDFium, which Chrome uses, gives the text of one line from left to right.
 - A link in the HTML is drawn as text, and is not yet a link in the PDF.
 - A variable font is drawn at its default weight and width. Add a font file for each weight the HTML uses.
 - A call that fails or is cancelled leaves the document with the pages it had before.

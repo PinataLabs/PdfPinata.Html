@@ -15,13 +15,13 @@ internal sealed partial class PdfCanvas
 
     private TileGrid? _tiles;
 
-    /// <summary>What is drawn with this comes after the tiles that wait to be drawn.</summary>
-    private XGraphics Graphics
+    /// <summary>What is drawn through this comes after the tiles that wait to be drawn.</summary>
+    private PdfContent Content
     {
         get
         {
             DrawTiles();
-            return target;
+            return _content;
         }
     }
 
@@ -39,27 +39,32 @@ internal sealed partial class PdfCanvas
         if (_tiles is not { } tiles)
             return;
         _tiles = null;
-        var interpolate = tiles.Tile.Interpolate;
-        tiles.Tile.Interpolate = tiles.Interpolate;
         var whole = tiles.Rows;
-        var isTurned = _transform is not ({ M12: 0, M21: 0 } or { M11: 0, M22: 0 });
-        if (document is not null && whole * tiles.Columns > (isTurned ? FewTurnedTiles : FewTiles))
+        var rows = tiles.Rest > 0 ? whole + 1 : whole;
+        var area = new Rect(tiles.First.X, tiles.First.Y, (tiles.Columns - 1) * tiles.StepX + tiles.First.Width, (rows - 1) * tiles.StepY + tiles.First.Height);
+        _content.Draw(area, page =>
         {
-            var (width, height) = ((tiles.Columns - 1) * tiles.StepX + tiles.First.Width, (whole - 1) * tiles.StepY + tiles.First.Height);
-            context.CountPattern(width * height);
-            var pattern = PdfPattern.Of(document, tiles, width, height);
-            target.DrawImage(pattern, tiles.First.X, tiles.First.Y, pattern.PointWidth, pattern.PointHeight);
-        }
-        else
-        {
-            for (var row = 0; row < whole; row++)
-                for (var column = 0; column < tiles.Columns; column++)
-                    PlaceWhole(tiles.Tile, tiles.At(column, row));
-        }
-        for (var column = 0; column < tiles.Rest; column++)
-            PlaceWhole(tiles.Tile, tiles.At(column, whole));
-        tiles.Tile.Interpolate = interpolate;
+            var interpolate = tiles.Tile.Interpolate;
+            tiles.Tile.Interpolate = tiles.Interpolate;
+            var isTurned = _transform is not ({ M12: 0, M21: 0 } or { M11: 0, M22: 0 });
+            if (document is not null && whole * tiles.Columns > (isTurned ? FewTurnedTiles : FewTiles))
+            {
+                var (width, height) = ((tiles.Columns - 1) * tiles.StepX + tiles.First.Width, (whole - 1) * tiles.StepY + tiles.First.Height);
+                context.CountPattern(width * height);
+                var pattern = PdfPattern.Of(document, tiles, width, height);
+                page.DrawImage(pattern, tiles.First.X, tiles.First.Y, pattern.PointWidth, pattern.PointHeight);
+            }
+            else
+            {
+                for (var row = 0; row < whole; row++)
+                    for (var column = 0; column < tiles.Columns; column++)
+                        PlaceWhole(page, tiles.Tile, tiles.At(column, row));
+            }
+            for (var column = 0; column < tiles.Rest; column++)
+                PlaceWhole(page, tiles.Tile, tiles.At(column, whole));
+            tiles.Tile.Interpolate = interpolate;
+        });
     }
 
-    private void PlaceWhole(Image image, Rect place) => PlacePart(image, place, new Rect(0, 0, image.Width, image.Height));
+    private void PlaceWhole(XGraphics page, Image image, Rect place) => PlacePart(page, image, place, new Rect(0, 0, image.Width, image.Height));
 }

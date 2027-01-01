@@ -45,12 +45,9 @@ internal sealed partial class PdfCanvas
             ? new Rect(drawn.X + box.MoveX, drawn.Y + box.MoveY, drawn.Width, drawn.Height)
             : drawn;
 
-    /// <summary>The engine draws some content under a clip to its rounded box.</summary>
-    private void MoveToContentBox(Rect clip)
-    {
-        if (TakeContentBox() is { } box && IsIn(box.Rounded, clip) && IsIn(clip, box.Rounded))
-            Graphics.TranslateTransform(box.MoveX, box.MoveY);
-    }
+    /// <summary>The engine draws some content under a clip to its rounded box. This is how far the content is from its box.</summary>
+    private (double X, double Y)? ToContentBox(Rect clip) =>
+        TakeContentBox() is { } box && IsIn(box.Rounded, clip) && IsIn(clip, box.Rounded) ? (box.MoveX, box.MoveY) : null;
 
     /// <summary>The engine draws an image that its EXIF data or image-orientation turns under a transform of its own. The box is then needed in the space of the image.</summary>
     private static ContentBox? Turned(ContentBox? contentBox, Matrix3x2 matrix)

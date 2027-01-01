@@ -1,3 +1,4 @@
+using PdfPinata.Drawing;
 using PeachDrawing;
 using PeachDrawing.Core;
 
@@ -24,8 +25,14 @@ internal sealed partial class PdfCanvas
 
     public override void DrawRaster(RasterSurface surface)
     {
+        _contentBox = null;
+        Content.Draw(surface.LayoutRect, page => PlaceRaster(page, surface));
+    }
+
+    private void PlaceRaster(XGraphics page, RasterSurface surface)
+    {
         using var picture = PdfImage.From(surface);
-        Place(picture, surface.LayoutRect);
+        Place(page, picture, surface.LayoutRect);
     }
 
     protected override void ApplyLayerEffects(RasterSurface surface, IReadOnlyList<LayerEffect> effects) => RasterLayerEffects.Apply(surface, effects);

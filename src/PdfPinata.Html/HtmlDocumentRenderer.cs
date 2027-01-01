@@ -156,6 +156,7 @@ public sealed class HtmlDocumentRenderer
             MarginBottomPoints = _margins.Bottom.Point,
             MarginLeftPoints = _margins.Left.Point,
             UserStyleSheet = PdfRenderContext.UserStyleSheet,
+            RecordTextRuns = true,
         }).ConfigureAwait(false);
         resources.ThrowIfFailed();
         context.CheckFallback();
@@ -185,6 +186,7 @@ public sealed class HtmlDocumentRenderer
     private static async Task DrawPagesAsync(HtmlDocument layout, PdfRenderContext context, DocumentResources resources, PdfDocument document)
     {
         resources.StartDrawing();
+        var orders = ReadingOrder.OfPages(layout.TextRuns, layout.Pages.Count);
         var added = new List<PdfPage>();
         try
         {
@@ -195,8 +197,10 @@ public sealed class HtmlDocumentRenderer
                 added.Add(page);
                 page.Width = XUnit.FromPoint(laidOut.WidthPoints);
                 page.Height = XUnit.FromPoint(laidOut.HeightPoints);
-                using var canvas = new PdfCanvas(context, document, XGraphics.FromPdfPage(page), laidOut.WidthPoints, laidOut.HeightPoints);
+                using var canvas = new PdfCanvas(context, document, XGraphics.FromPdfPage(page), laidOut.WidthPoints, laidOut.HeightPoints,
+                    orders[laidOut.Index], ofPage: true);
                 await layout.PaintPageAsync(laidOut.Index, canvas).ConfigureAwait(false);
+                canvas.Finish();
             }
         }
         catch

@@ -40,14 +40,14 @@ public partial class ReadingOrderTests
     }
 
     /// <summary>
-    /// The vowel sign i is drawn before the letter it follows. Ghostscript's text device does not
-    /// read the text of a cluster, so PDFium is the only reader of the tests that can check this.
+    /// The vowel sign i is drawn before the letter it follows, and an r that starts a syllable is
+    /// drawn after the rest of it.
     /// </summary>
     [Test]
-    public async Task Devanagari_reads_as_it_is_written()
+    [Arguments("किताब हिन्दी क्षत्रिय")]
+    [Arguments("स्थिति विद्यार्थी सर्वोच्च")]
+    public async Task Devanagari_reads_as_it_is_written(string text)
     {
-        const string text = "किताब हिन्दी क्षत्रिय";
-
         var pdf = await Renderers.RenderAsync($"<p style=\"font: 14pt 'Noto Sans Devanagari'\">{text}</p>");
 
         Renderers.Words(pdf).Should().ContainSingle().Which.Should().Equal(Renderers.Words(text));

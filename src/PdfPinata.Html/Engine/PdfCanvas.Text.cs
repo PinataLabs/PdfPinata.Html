@@ -116,8 +116,7 @@ internal sealed partial class PdfCanvas
         }
 
         // PdfPinata says which characters a cluster stands for, so a cluster may not go backwards in the
-        // text. The shaper leaves a vowel sign that it draws before its letter as a cluster of its own,
-        // and such a sign and the letter were then read back twice.
+        // text. The shaper leaves a vowel sign that it draws before its letter as a cluster of its own.
         var lowest = int.MaxValue;
         for (var i = 0; i < shaped.Count; i++)
         {

@@ -207,6 +207,22 @@ public class VectorEffectTests
         page.At(90, 65).ShouldBeNear((0, 0, 255), "the nearest side is no distance from the middle, so all of the box is beyond the circle");
     }
 
+    /// <summary>PDFium reads a gradient at 256 places, so colours that change fast near the end had not ended where it read them last.</summary>
+    [Test]
+    [Arguments(Readers.Pdfium, "#f00 99%, #00f 100%")]
+    [Arguments(Readers.Ghostscript, "#f00 99%, #00f 100%")]
+    [Arguments(Readers.Pdfium, "#f00 99%, #00f 101%")]
+    [Arguments(Readers.Ghostscript, "#f00 99%, #00f 101%")]
+    [Arguments(Readers.Pdfium, "#f00, #f00 250%, #00f 250%")]
+    [Arguments(Readers.Ghostscript, "#f00, #f00 250%, #00f 250%")]
+    public async Task A_radial_gradient_is_its_last_colour_beyond_its_last_stop(string reader, string stops)
+    {
+        var page = await PageOfShapesAsync(reader, Box($"background: radial-gradient(circle 10pt, {stops})"));
+
+        page.At(90, 65).Should().Be((255, 0, 0), "the first colour goes on almost to the last stop");
+        page.At(120, 65).Should().Be((0, 0, 255), "this is beyond the last stop");
+    }
+
     [Test]
     [Arguments(Readers.Pdfium)]
     [Arguments(Readers.Ghostscript)]

@@ -157,6 +157,10 @@ internal sealed partial class PdfCanvas
         var focus = new XPoint(radial.Focus.X, radial.Center.Y + (radial.Focus.Y - radial.Center.Y) / squash);
         var toEllipse = new XMatrix(1, 0, 0, squash, 0, radial.Center.Y * (1 - squash));
         var line = radial.Spread == GradientSpread.Repeat ? MovedPastStart(radial.Stops) : radial.Stops;
+        // PDFium reads the colours at 256 places and takes the last of them, short of the end, for all that lies beyond the circle.
+        // Where the colours still change there, the last one is given a length of its own.
+        if (radial.Spread != GradientSpread.Repeat && line is [.., var before, { Position: >= 1 } last] && last.Position - before.Position < last.Position / 16)
+            line = [.. line, last with { Position = last.Position * 129 / 128 }];
         // A circle has no radius below none, so the gradient starts at the start of its line.
         var (_, to, stops) = ToXStops(line, earliest: 0);
         var outer = new XPoint(focus.X + (radial.Center.X - focus.X) * to, focus.Y + (radial.Center.Y - focus.Y) * to);

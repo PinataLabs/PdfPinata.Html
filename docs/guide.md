@@ -16,7 +16,9 @@ How to render HTML, and what each option does. [The README](../README.md) has a 
 - An SVG `<pattern>` fill is not drawn yet, and `mix-blend-mode: plus-lighter` paints as normal. A mask does not hide a child that has an opacity or a filter of its own.
 - A link in the HTML is drawn as text, and is not yet a link in the PDF.
 - A variable font is drawn at its default weight and width. Add a font file for each weight the HTML uses.
+- HTML that cannot be rendered gives an `InvalidOperationException`, whose message says why. Where the layout engine fails on the HTML, the inner exception is that of the engine.
 - A call that fails or is cancelled leaves the document with the pages it had before.
+- A length or a transform that works out to infinity or to no number, as `calc(1px / 0)` does, does not end the call. An infinite one is taken as a very large one, and one that is no number as 0.
 
 ## Fonts
 
@@ -28,6 +30,7 @@ A document looks the same on every machine, because the renderer uses only the f
 - `result.MissingFontFamilies` lists the families that the HTML names for its text and that were not there. It includes those of SVG text and of page headers and footers, and it leaves out a family that no text asks for.
 - SVG text does not take the font of the HTML around it. Name one for it, as in `svg { font-family: 'My Font' }`.
 - A page header or footer cannot take its font from `var()`. If this changes its font, `result.MissingFontFamilies` lists the `var()` too, as in `var(--brand)`. Write the family itself in the `@page` rule.
+- A page header or footer cannot take its font size from `var()` either. Its text is then 11 points high, and so is the text of every other header that has a font size of 0. Write the size itself in the `@page` rule.
 - `result.MissingFontFamilies` can hold a name too many in two cases. One is an `@page` rule with a `var()` that no page uses. The other is the default font of the platform, such as Segoe UI on Windows, if only an unused rule names it and the HTML has a frame, a container query or an SVG image.
 - `result.UnreadableFontFamilies` lists the families of the `@font-face` rules whose font could not be read, because the file is damaged, is in a format that the renderer does not read, or has colour glyphs that are too much to draw. The text is then set in another font. A rule is not listed if another of its sources could be read.
 - To find out why a font was not used, look at the lists in this order. A font file that your loader refused or did not have is in `result.RefusedResources` or `result.MissingResources`, by its address. A file that came and could not be read is in `result.UnreadableFontFamilies`. In both cases the family is in `result.MissingFontFamilies` too, if text asks for it and it has no other font. A family that is only in `result.MissingFontFamilies` has no font in the options, nor in an `@font-face` rule with a font that the renderer can use.
@@ -100,19 +103,21 @@ A call that passes a limit throws `HtmlRenderLimitException`. Its `Limit` proper
 | --- | --- | --- |
 | `TimeLimit` | 30 seconds | The time of one call. `Timeout.InfiniteTimeSpan` is no limit. |
 | `PageLimit` | 1000 | The pages that the HTML makes. |
+| `LeftBehindLimit` | 16 | The stopped calls that still work in the background, of the whole process. Once there are that many, a new call is refused. |
 | `ImagePixelLimit` | 50 million | The pixels of one image. The renderer reads the size before it decodes the image. |
 | `TotalImagePixelLimit` | 100 million | The pixels of all images, and of the pictures that effects are drawn as, in one call. Nine photos of 12 megapixels pass it. |
 
 **The limits do not make it safe to render HTML from people you do not trust in your own process.** Render it in a separate process that has a memory limit, and end that process when a call passes its time limit. The limits leave these open:
 
-- **Memory.** No limit bounds the memory of a call. A few lines of CSS can use all of it.
-- **Work after the call has ended.** A call that passes `TimeLimit`, or that you cancel, ends at once while it prepares the pages. The layout engine cannot be interrupted, so its thread works on in the background, without your document. With some HTML it does so for minutes, and it uses a processor and more and more memory all that time. Such calls pile up.
+- **Memory.** No limit bounds the memory of a call. A few lines of CSS or one table can use all of it. A JPEG XL image of 100 bytes can take 17 GB for a moment, if its colour profile claims to have that much in it. The library takes such a profile out of every other kind of image.
+- **Work after the call has ended.** A call that passes `TimeLimit`, or that you cancel, ends at once while it prepares the pages. The layout engine cannot be interrupted, so its thread works on in the background, without your document, until the engine next asks the library for something. In layout that is mostly within a second or two. But some CSS and some SVG keep the engine busy for minutes without a question, and use a processor and more and more memory all that time. On Windows such a thread has the lowest priority, so it takes little from your other work.
+- **Refused calls.** Where 16 stopped calls still work 5 seconds after they were stopped, `LeftBehindLimit` refuses new calls, also those with good HTML, until some of them end. So hostile HTML can stop the rendering for everybody in your process. Calls that have not been stopped never count, so a server can render as many documents at once as it likes.
 - **Memory that stays.** The engine keeps each length that it reads from CSS for as long as the process lives. HTML with many different lengths makes the process larger with each call.
 
 What else to know:
 
 - The default `TimeLimit` is for documents of tens of pages. On a fast desktop machine a plain table of 100 pages takes about 10 seconds and one of 300 pages about 40, so give a long report a higher limit.
-- While the pages go into your document, a call that passes `TimeLimit` or that you cancel ends when the engine next asks for text, a shape or an image.
+- While the pages go into your document, a call that passes `TimeLimit` or that you cancel ends when the engine next asks for text, a shape or an image, and you wait for it until then.
 - To make this safe, each call works on its own thread and draws the pages twice, the first time on a document of its own. To draw them once, set `TimeLimit` to `Timeout.InfiniteTimeSpan` and give no cancellation token.
 - The thread of a call reserves 256 MB of address space for its stack. It uses memory only as deep as the HTML nests, which is about 2 MB for an ordinary document. A 32-bit process, or one with a limit on its address space, has room for few calls at once, and a call that cannot start its thread throws `OutOfMemoryException`.
 - A background that repeats more than 64 times is one pattern in the PDF, so a small image that fills a page makes a small file. It still counts towards `TotalImagePixelLimit`, because the engine and the reader step through its tiles: an A4 page filled with an image of one pixel counts as 255,000 pixels.

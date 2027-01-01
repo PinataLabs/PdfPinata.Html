@@ -9,8 +9,13 @@ namespace PdfPinata.Html.Engine;
 
 internal sealed partial class PdfCanvas
 {
-    public override Size MeasureString(string str, Font font, ShapeSettings? features = null) =>
-        TextMeasurement.Measure(str, font.Typeface!, font.Size, font.SyntheticStyle, features ?? ShapeSettings.Default);
+    private const double DefaultSize = 11;
+
+    public override Size MeasureString(string str, Font font, ShapeSettings? features = null)
+    {
+        context.ThrowIfStopped();
+        return TextMeasurement.Measure(str, font.Typeface!, font.Size, font.SyntheticStyle, features ?? ShapeSettings.Default);
+    }
 
     public override void MeasureString(string str, Font font, double maxWidth, out int charFit, out double charFitWidth)
     {
@@ -68,7 +73,8 @@ internal sealed partial class PdfCanvas
     /// <summary>
     /// Draws the text of a page margin box. The engine would place it by the height of the font. This
     /// places it by the ascent and descent of the font's cell, as PeachPDF does, so that a page header
-    /// or footer sits where PeachPDF puts it.
+    /// or footer sits where PeachPDF puts it. The engine reads a size in an <c>@page</c> rule that holds
+    /// <c>var()</c> as 0, so such text is set in the engine's own size for print.
     /// </summary>
     public override void DrawStringInRect(string str, Font font, PaintColor color, Rect rect, BoxAlignment horizontal, BoxAlignment vertical,
         string? logicalText = null)
@@ -77,6 +83,8 @@ internal sealed partial class PdfCanvas
             return;
         if (font is StandInFont)
             context.NoteMarginBoxWithStandIn();
+        if (font.Size == 0 && context.MarginBoxSizeHasVariable)
+            font = new TypefaceFont(font.Typeface!, DefaultSize, font.SyntheticStyle, font.ObliqueSkewSinus);
         var metrics = font.Typeface!.Metrics;
         var ascent = font.Height * metrics.CellAscent / metrics.LineSpacing;
         var descent = font.Height * metrics.CellDescent / metrics.LineSpacing;
@@ -100,12 +108,13 @@ internal sealed partial class PdfCanvas
     private void DrawRun(string str, Font font, PaintColor color, double x, double baseline, double letterSpacing, ShapeSettings settings,
         FontPalette? palette)
     {
-        if (str.Length == 0)
+        // Text of no size cannot be seen, and its glyphs would be spaced by a part of nothing.
+        if (str.Length == 0 || !(font.Size > 0))
             return;
         var typeface = font.Typeface!;
         var unitsPerEm = typeface.Metrics.UnitsPerEm;
 
-        var spacing = letterSpacing * unitsPerEm / font.Size;
+        var spacing = Number(letterSpacing * unitsPerEm / font.Size);
         var shaped = Shaper.Shape(typeface, str, settings).Glyphs;
         var clusters = new int[shaped.Count];
         for (var i = 0; i < shaped.Count; i++)
@@ -127,31 +136,42 @@ internal sealed partial class PdfCanvas
             clusters[fromTheEndOfTheText] = lowest = Math.Min(lowest, clusters[fromTheEndOfTheText]);
         }
 
+        var glyphCount = context.FacesOf(typeface).GlyphCount;
         var glyphs = new List<ShapedGlyph>(shaped.Count);
         for (var i = 0; i < shaped.Count; i++)
         {
             var glyph = shaped[i];
-            glyphs.Add(new ShapedGlyph((ushort)glyph.GlyphIndex, clusters[i],
-                typeface.GetAdvance((ushort)glyph.GlyphIndex) + glyph.XAdvanceDelta + spacing, glyph.XOffset, glyph.YOffset));
+            var advance = typeface.GetAdvance((ushort)glyph.GlyphIndex) + glyph.XAdvanceDelta + spacing;
+            if (glyph.GlyphIndex < glyphCount)
+                glyphs.Add(new ShapedGlyph((ushort)glyph.GlyphIndex, clusters[i], advance, glyph.XOffset, glyph.YOffset));
+            // As in a browser, a glyph that a damaged font names and does not have takes its space and shows nothing.
+            else if (glyphs.Count == 0)
+                x += advance * font.Size / unitsPerEm;
+            else
+                glyphs[^1] = new ShapedGlyph(glyphs[^1].GlyphId, glyphs[^1].Cluster, glyphs[^1].Advance + advance, glyphs[^1].OffsetX, glyphs[^1].OffsetY);
         }
+        if (glyphs.Count == 0)
+            return;
 
         var direction = settings.ReverseForDisplay ? XTextDirection.RightToLeft : XTextDirection.LeftToRight;
         if (!TryDrawInColour(str, font, glyphs, direction, color, x, baseline, palette))
-            Graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), TextBrush(color), new XPoint(x, baseline));
+            Graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), TextBrush(color), ToXPoint(x, baseline));
     }
 
     public override void DrawGlyphs(IReadOnlyList<GlyphPlacement> glyphs, Font font, PaintColor color)
     {
+        if (!(font.Size > 0))
+            return;
         var typeface = font.Typeface!;
         var drawn = ToXFont(font);
         var fill = TextBrush(color);
-        foreach (var glyph in glyphs)
+        foreach (var glyph in glyphs.Where(glyph => glyph.GlyphIndex < context.FacesOf(typeface).GlyphCount))
         {
             ShapedGlyph[] only = [new((ushort)glyph.GlyphIndex, 0, typeface.GetAdvance((ushort)glyph.GlyphIndex))];
             // A glyph reached by its number alone stands for no character, and a run has to name one.
             var text = string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text;
             if (!TryDrawInColour(text, font, only, XTextDirection.LeftToRight, color, glyph.X, glyph.Y, palette: null))
-                Graphics.DrawShapedRun(new ShapedRun(only, typeface.Metrics.UnitsPerEm), text, drawn, fill, new XPoint(glyph.X, glyph.Y));
+                Graphics.DrawShapedRun(new ShapedRun(only, typeface.Metrics.UnitsPerEm), text, drawn, fill, ToXPoint(glyph.X, glyph.Y));
         }
     }
 
@@ -170,6 +190,6 @@ internal sealed partial class PdfCanvas
         if ((font.SyntheticStyle & SyntheticStyle.Italic) != 0)
             style |= XFontStyle.Italic;
         var faces = context.FacesOf(font.Typeface!);
-        return new XFont(hidden || InvisibleText ? faces.Hidden : faces.Shown, font.Size, style);
+        return new XFont(hidden || InvisibleText ? faces.Hidden : faces.Shown, Number(font.Size), style);
     }
 }

@@ -27,6 +27,9 @@ internal sealed partial class NamedFamilies
     /// <summary>Whether there is SVG text, as far as the text shows.</summary>
     public bool HasSvgText { get; private set; }
 
+    /// <summary>Whether an <c>@page</c> rule, or a page margin box in one, takes its font size from <c>var()</c>.</summary>
+    public bool MarginBoxSizeHasVariable => _marginBoxDeclarations.Any(declarations => SizeWithVariable().IsMatch(declarations));
+
     /// <summary>Takes in the HTML, a style sheet or an SVG image.</summary>
     /// <returns>Each name that may be a font family.</returns>
     public IEnumerable<string> Read(string text, bool isStyleSheet)
@@ -197,6 +200,9 @@ internal sealed partial class NamedFamilies
 
     [GeneratedRegex("(?:^|[;\\s])font(?:-family)?\\s*:(?<value>[^;]*)", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex FontValue();
+
+    [GeneratedRegex("(?:^|[;\\s])font-size\\s*:[^;]*\\bvar\\(", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
+    private static partial Regex SizeWithVariable();
 
     [GeneratedRegex("var\\(\\s*(?<name>--[\\w-]+)\\s*(?:,(?<fallback>[^()]*))?\\)", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex Variable();

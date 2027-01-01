@@ -14,7 +14,7 @@ internal sealed partial class PdfCanvas
     {
         if (document is null || !(width > 0 && height > 0 && double.IsFinite(width) && double.IsFinite(height)))
             return null;
-        var form = new XForm(document, new XSize(Math.Max(width, 1), Math.Max(height, 1)));
+        var form = new XForm(document, new XSize(Math.Max(Number(width), 1), Math.Max(Number(height), 1)));
         // The engine reads the transform of a tile's canvas to place what it draws there against the page.
         var canvas = new PdfCanvas(context, document, XGraphics.FromForm(form), width, height) { _transform = _transform, _inGlyph = _inGlyph };
         return (canvas, new PdfTile(width, height, form));
@@ -24,7 +24,7 @@ internal sealed partial class PdfCanvas
     {
         Graphics.Save();
         Graphics.BlendMode = ToXBlendMode(blendMode);
-        using (Graphics.BeginTransparencyGroup(ToXRect(destRect), Math.Clamp(opacity, 0, 1)))
+        using (Graphics.BeginTransparencyGroup(ToXRect(destRect), Math.Clamp(Number(opacity), 0, 1)))
             Place(image, destRect);
         Graphics.Restore();
     }
@@ -76,7 +76,7 @@ internal sealed partial class PdfCanvas
     {
         var bounds = ToXRect(destRect);
         var shape = RecordMask(image, destRect, XSoftMaskKind.Alpha);
-        using (Graphics.BeginTransparencyGroup(bounds, Math.Clamp(matrix.Linear.M44, 0, 1)))
+        using (Graphics.BeginTransparencyGroup(bounds, Math.Clamp(Number(matrix.Linear.M44), 0, 1)))
         using (Graphics.ApplySoftMask(shape))
         {
             Graphics.DrawRectangle(XBrushes.Black, bounds);

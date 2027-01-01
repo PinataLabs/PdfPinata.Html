@@ -25,7 +25,7 @@ These faults are in PeachBrackets 0.10.2. [The comparison with a browser](browse
 - **`border-radius` on an `<img>` does nothing.** Put the image in a box with the radius and `overflow: hidden`.
 - **`padding: 0` does not remove the indent of a list.** Set `margin: 0` too.
 - **SVG text does not take the font of the HTML around it.** It takes the fallback font, and nothing is reported, because the SVG names no font. Name a font for it: `svg { font-family: 'My Font' }`.
-- **`var()` does nothing in an `@page` rule.** A page header with `font-family: var(--brand)` takes the fallback font. Write the value itself.
+- **`var()` does nothing in an `@page` rule.** A page header with `font-family: var(--brand)` takes the fallback font, and one with `font-size: var(--size)` is 11 points high. Write the value itself.
 - **SVG text does not find a font whose name has a comma, or has a word that is not a CSS identifier,** such as `3of9 Barcode`. If an attribute names it, nothing is reported. Use an `@font-face` rule to give the font a plain name.
 - **Page headers can take a font of another header's list.** This occurs if their lists all start with the default font of the platform (Segoe UI on Windows), and that font is not there. All then take the font that is next in the first list. Do not start the list with that font.
 - **A `conic-gradient()` that starts to fade after 0 has its last colour before that.** In `conic-gradient(red 25%, blue 75%)` the first quarter is blue. Write the 0 too: `conic-gradient(red 0 25%, blue 75%)`. A gradient with a hard edge there, such as `conic-gradient(red 25%, blue 0)`, is right, unless it also has a `from` angle.

@@ -81,10 +81,22 @@ public sealed class HtmlRenderOptions
     /// </summary>
     /// <remarks>
     /// On a fast desktop machine a plain table of 100 pages takes about 10 seconds, and one of 300
-    /// pages about 40. The limit ends the call and not the work: the layout engine cannot be
-    /// interrupted, so its thread can work on after the call has ended, with some HTML for minutes.
+    /// pages about 40. The limit ends the call and not always the work: the layout engine cannot be
+    /// interrupted, so with some HTML its thread works on for minutes after the call has ended. See
+    /// <see cref="LeftBehindLimit"/>.
     /// </remarks>
     public TimeSpan TimeLimit { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// How many calls that were stopped may still work in the background before a new call is refused.
+    /// 16 by default. <see cref="int.MaxValue"/> is no limit.
+    /// </summary>
+    /// <remarks>
+    /// Those of the whole process count, of every renderer, from 5 seconds after they passed their
+    /// <see cref="TimeLimit"/> or were cancelled. Ordinary HTML stops sooner than that. So this limit is
+    /// passed only where hostile HTML keeps the processors busy, and a call later can go through.
+    /// </remarks>
+    public int LeftBehindLimit { get; init; } = 16;
 
     /// <summary>How many pages the HTML may make. 1000 by default.</summary>
     public int PageLimit { get; init; } = 1000;

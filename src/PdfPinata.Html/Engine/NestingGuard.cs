@@ -166,7 +166,10 @@ internal sealed partial class NestingGuard
                     else if (element.LocalName == "base" && attribute.Name == "href")
                         baseAddresses.Add(attribute.Value);
 
-                    if (!attribute.Value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+                    // See SvgImage, which does the same for a drawing of its own.
+                    if (element.LocalName == "color-profile" && attribute.Name.EndsWith("href", StringComparison.Ordinal))
+                        replacements.Add((attribute, ""));
+                    else if (!attribute.Value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                         CheckValue(attribute.Value);
                     else if (element.LocalName != "img" && DataUri.TryDecode(attribute.Value, out var type, out var image) && type.Contains("svg", StringComparison.OrdinalIgnoreCase))
                     {

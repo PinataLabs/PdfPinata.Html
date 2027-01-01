@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using PdfPinata.Drawing;
@@ -7,9 +8,10 @@ namespace PdfPinata.Html.Engine;
 
 /// <summary>
 /// The PdfPinata faces of one font: the one whose glyphs show, and the one for the text of a colour
-/// run, which does not. A font with no colour has one for both.
+/// run, which does not. A font with no colour has one for both. A damaged font can name glyphs past
+/// the count of those that it has.
 /// </summary>
-internal sealed record FontFaces(XFontFace Shown, XFontFace Hidden);
+internal sealed record FontFaces(XFontFace Shown, XFontFace Hidden, int GlyphCount);
 
 /// <summary>
 /// The fonts a renderer was given: the files, which each call hands to the engine, one PdfPinata
@@ -99,10 +101,18 @@ internal sealed class FontLibrary
         if (!ColourGlyphs.IsColourFont(match.Typeface))
         {
             var face = XFontFace.FromBytes(program);
-            return (match.Typeface.ContentHash, new FontFaces(face, face));
+            return (match.Typeface.ContentHash, new FontFaces(face, face, GlyphCount(program)));
         }
         // A CBDT font has no outlines, and PdfPinata reads no font without them.
         var outlines = TextOnlyFont.HasOutlines(program) ? program : TextOnlyFont.From(program, boxes: false);
-        return (match.Typeface.ContentHash, new FontFaces(XFontFace.FromBytes(outlines), XFontFace.FromBytes(TextOnlyFont.From(program, boxes: true))));
+        return (match.Typeface.ContentHash, new FontFaces(XFontFace.FromBytes(outlines), XFontFace.FromBytes(TextOnlyFont.From(program, boxes: true)), GlyphCount(program)));
+    }
+
+    private static int GlyphCount(ReadOnlySpan<byte> program)
+    {
+        // The table directory: each entry is a tag, a checksum, an offset and a length.
+        for (var entry = program[12..]; ; entry = entry[16..])
+            if (entry.StartsWith("maxp"u8))
+                return BinaryPrimitives.ReadUInt16BigEndian(program[(BinaryPrimitives.ReadInt32BigEndian(entry[8..]) + 4)..]);
     }
 }

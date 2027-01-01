@@ -1,0 +1,39 @@
+{
+  "repository": "https://github.com/web-platform-tests/wpt",
+  "commit": "33926aca0f4313541f0ac5d67d4a4ab949d50b16",
+  "directories": [
+    "css/CSS2",
+    "css/css-backgrounds",
+    "css/css-box",
+    "css/css-break",
+    "css/css-cascade",
+    "css/css-color",
+    "css/css-conditional",
+    "css/css-content",
+    "css/css-counter-styles",
+    "css/css-display",
+    "css/css-fonts",
+    "css/css-images",
+    "css/css-inline",
+    "css/css-lists",
+    "css/css-page",
+    "css/css-position",
+    "css/css-sizing",
+    "css/css-tables",
+    "css/css-text",
+    "css/css-text-decor",
+    "css/css-values",
+    "css/css-variables",
+    "css/mediaqueries",
+    "css/printing",
+    "css/selectors"
+  ],
+  "support": [
+    "common",
+    "css/filter-effects/reference",
+    "css/reference",
+    "css/support",
+    "fonts",
+    "images"
+  ]
+}

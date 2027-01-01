@@ -30,6 +30,14 @@
   <ItemGroup>
     <ProjectReference Include="..\PdfPinata.Html\PdfPinata.Html.csproj" />
     <ProjectReference Include="..\Examples\Invoice\Invoice.csproj" />
+    <!-- Started as a program. Without TargetFramework, both legs and the solution share its one build. -->
+    <ProjectReference Include="..\PdfPinata.Html.Wpt\PdfPinata.Html.Wpt.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="TargetFramework" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>WptRunner</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)../PdfPinata.Html.Wpt/bin/$(Configuration)/net11.0/PdfPinata.Html.Wpt</_Parameter2>
+    </AssemblyAttribute>
+    <!-- Both legs would start the same program, so only one has its tests. -->
+    <Compile Remove="WebPlatformTestRunTests.cs;Support\WptFixture.cs" Condition="'$(TargetFramework)' != 'net11.0'" />
   </ItemGroup>
 
   <ItemGroup>

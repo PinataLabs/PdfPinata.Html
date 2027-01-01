@@ -39,9 +39,10 @@ public sealed class HtmlRenderResult
     /// <summary>
     /// The addresses, as in <see cref="RefusedResources"/>, of what was not there: those the loader
     /// did not have, a relative address where there is a loader and no
-    /// <see cref="HtmlRenderOptions.BaseAddress"/>, and an image that cannot be decoded. An image in
-    /// a <c>data:</c> URI of an SVG drawing has no address, and is listed as such. A font that cannot
-    /// be read is seen in <see cref="MissingFontFamilies"/>.
+    /// <see cref="HtmlRenderOptions.BaseAddress"/>, an image that cannot be decoded, and what a frame
+    /// names that is neither a page nor an image. An image in a <c>data:</c> URI of an SVG drawing has
+    /// no address, and is listed as such. A font that cannot be read is seen in
+    /// <see cref="MissingFontFamilies"/>.
     /// </summary>
     public IReadOnlyList<string> MissingResources { get; }
 }

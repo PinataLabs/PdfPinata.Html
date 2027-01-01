@@ -34,6 +34,24 @@ public class ImageTests
         page.At(200, 70).Should().Be((255, 255, 255), "the page is white beside the box");
     }
 
+    /// <summary>A PNG of 40 by 20 pixels, red on the left, whose EXIF data says to turn it by a quarter to the right.</summary>
+    private const string TurnedPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAGmVYSWZNTQAqAAAACAABARIAAwAAAAEABgAAAAAAANZnS2kAAAA4SURBVHic7c2hEQAwDMNAx/vvnOIUBqigfq5TtfZK+9p6xBlTjJ0uGWPMraaMMeZWU8YYcyt9Pj5mMAInss+gywAAAABJRU5ErkJggg==";
+
+    [Test]
+    [Arguments("<img src='{0}'>", true)]
+    [Arguments("<div style=\"width: 20px; height: 40px; background: url('{0}')\"></div>", true)]
+    [Arguments("<img src='{0}' style='image-orientation: none'>", false)]
+    public async Task A_photograph_is_turned_as_its_EXIF_data_says(string html, bool isTurned)
+    {
+        var page = Pdfium.Render(await Renderers.RenderAsync("<style>body { margin: 0 } img { display: block }</style>" + string.Format(html, TurnedPng)), dpi: 72)[0];
+
+        // It is 30 by 15 points as it is stored, and its corner is at 40.
+        var (blue, white) = (((byte)0, (byte)0, (byte)255), ((byte)255, (byte)255, (byte)255));
+        page.At(44, 44).Should().Be((255, 0, 0));
+        page.At(50, 65).Should().Be(isTurned ? blue : white);
+        page.At(65, 50).Should().Be(isTurned ? white : blue);
+    }
+
     private const int Fine = 720;
     private const string RedSvg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><rect width='20' height='20' fill='#f00'/></svg>";
 

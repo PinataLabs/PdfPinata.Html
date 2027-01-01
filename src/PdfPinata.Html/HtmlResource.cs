@@ -30,6 +30,7 @@ public sealed class HtmlResource
     /// The media type, as a web server gives it. The content is a style sheet where this is
     /// <c>text/css</c>, or where this is <see langword="null"/> and the address ends in <c>.css</c>.
     /// It is an SVG image where this is <c>image/svg+xml</c>, or where the address ends in <c>.svg</c>.
+    /// Any other type matters only to a frame, which stays empty where the type names a font, a film or another file that is not text.
     /// </param>
     public HtmlResource(ReadOnlyMemory<byte> content, string? contentType = null)
     {

@@ -37,7 +37,7 @@ internal sealed partial class NestingGuard
 
     /// <summary>
     /// Whether a frame takes its page from an address. The engine does not say what it asks for a
-    /// resource for, so any resource can then be the page of a frame.
+    /// resource for, so any style sheet can then be the page of a frame.
     /// </summary>
     public bool LoadsFrames { get; private set; }
 

@@ -47,6 +47,7 @@ var options = new HtmlRenderOptions
 - The address is absolute. A relative reference starts from the `<base>` of the HTML, or from `BaseAddress`. Where there is neither, the loader is not asked, and the reference counts as missing.
 - The HTML chooses the addresses. If you did not write the HTML, compare each address with a list of what you allow. Do not fetch whatever is asked for: an address can name a file, or a server that only your network can reach. Check the address again after each redirect.
 - Give the content type where the address does not end in `.css` or `.svg` and the content is a style sheet or an SVG image.
+- A frame shows the page that your loader gives, or an image in its own size, as a browser does. For a font, a PDF or any other file that is not text, the frame stays empty and the address is listed as missing. A frame whose image is in a `data:` URI also stays empty.
 - A refused or missing resource does not stop the document. `result.RefusedResources` and `result.MissingResources` list them. An image that cannot be decoded is listed as missing.
 - An exception from the loader ends the call, and the caller gets that exception.
 

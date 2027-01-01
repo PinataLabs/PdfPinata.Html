@@ -32,8 +32,8 @@ These results are from Edge 159.0.4402.78 and engine 0.10.2, on 1 January 2027. 
 | 04 credit note | 1 | 2.89% | 8, 14, 15 |
 | 05 bank statement | 3 | 6.25%, 6.61%, 4.79% | 11, 14, 15 |
 | 06 investment statement | 1 | 0.77% | 14, 15 |
-| 07 quarterly report | 3 | 0.14%, 19.88%, 11.95% | 5, 13, 15 |
-| 08 sustainability report | 2 | 12.19%, 4.74% | 1, 2, 4, 12, 15, 17 |
+| 07 quarterly report | 3 | 0.14%, 19.83%, 11.95% | 5, 13, 15 |
+| 08 sustainability report | 2 | 12.15%, 4.74% | 1, 2, 4, 12, 15, 17 |
 | 09 budget, landscape | 3 | 16.52%, 17.29%, 3.84% | 3, 14, 15 |
 | 10 audit report | 6 | 1.19%, 7.30%, 7.40%, 7.35%, 7.36%, 7.40% | 6, 7, 11, 14, 15, 18 |
 
@@ -57,11 +57,12 @@ We have not reported these to PeachPDF yet. Each small document is ready to go w
 8. **A shadow is cut off at the left margin of the page and not at the right one.** This shows in 04. Edge cuts it at both. `shadow-at-page-edge`. *To avoid it, keep a box with a shadow away from the edge of the content.*
 9. **A table in right-to-left text loses the lines under its rows.** The table of 03 has none. It needs `border-collapse: collapse`. The same table in left-to-right text keeps them. The cause is not known. `rtl-table-borders`. *To avoid it, use `border-collapse: separate` with `border-spacing: 0`.* The same small document shows this.
 
-Four more faults showed in the small documents, and not in the ten:
+Five more faults showed in the small documents, and not in the ten:
 
 - **The number of a footnote is not raised.** It is as large as the text, and on the same line, as in "footnote1". In 08 the number is missing, so this shows there only when difference 2 is avoided. The engine's style asks for the superscript figures of the font (`font-variant-position: super`). Liberation Sans has them for 4 to 9 under that feature, and not for 1, 2 and 3. So the number 4 is raised, and 14 is raised only in part. CSS says to make all the figures of a run from the ordinary ones when one is missing. The engine asks only whether the font has the feature at all (`DerivedStyle.ActualFontVariantPosition`). Edge draws the same plain 1 for `font-variant-position: super` in ordinary text, as the second line of the small document shows, so the two share this fault. `footnote-number-not-raised`. `vertical-align: super` on `::footnote-call` does not raise the number. *To avoid it:* `::footnote-call { font-variant-position: normal; font-size: 65%; position: relative; top: -4pt }`. Edge prints no footnotes, so a test shows these two and the small document does not: `EngineFaultTests`.
 - **The centre of a radial gradient is ignored if it is a length or 0.** `circle at 0 0` and `circle at 20pt 10pt` are drawn from the centre of the box, and `at left 10pt top 10pt` loses its two lengths. The engine reads only keywords and percentages there, and it takes `0%` for a length too. `radial-gradient-position`. *To avoid it, use `left top`, or percentages other than `0%`.*
 - **A mask does not hide a child that has an opacity or a filter of its own.** `mask-opacity`.
+- **An image with a `background` of its own is drawn up to one point away from its box.** The engine rounds the place of every image, inline SVG and frame down to a whole point, and does not round the box. PeachPDF has repaired this after engine 0.10.2 ([issue 2562](https://github.com/jhaygood86/PeachPDF/issues/2562)), and that engine is not released yet. Until then the package moves each image back into its box. It finds the box by a clear `background` in its own style sheet, so an image whose style sets `background` or `background-image` stays where the engine puts it. *To avoid it, set `background-color`.* A test shows this: `EngineFaultTests`.
 - **An inline block with no visible text is cut in two by the end of a page.** The browser moves it whole to the next page. `empty-box-cut`. *To avoid it, put `break-inside: avoid` on the paragraph around it.*
 
 ### The engine measures, and the package follows
@@ -92,6 +93,7 @@ No other difference was traced to the package.
 
 - The last wedge of a conic gradient, which PeachPDF leaves out. `conic-gradient` and 08.
 - Gradient stops before 0% and after 100%, which PeachPDF moves to the ends. `gradient-stops`.
+- An image is in its box, to a hundredth of a point. PeachPDF draws it up to one point up and to the left, as in 07 and 08.
 - The dots of a 3pt border reach the end of the line. `dotted-border`.
 
 ## The missing footnote number

@@ -35,6 +35,21 @@ public class EngineFaultTests
             .Should().BeGreaterThanOrEqualTo(3 * PixelsInAPointOfAFinePage, TheAdviceFails);
     }
 
+    /// <summary>A <c>background</c> of its own takes away the mark by which the package finds the box of an image.</summary>
+    [Test]
+    public async Task An_image_with_a_background_of_its_own_is_moved_and_one_with_a_background_colour_is_not()
+    {
+        (await LeftOfTheImageAsync("background: none")).Should().Be(10 * PixelsInAPointOfAFinePage,
+            "the engine no longer rounds the place of an image, so take out PdfCanvas.ContentBox.cs and what calls it, and the fault out of docs/browser-comparison.md and out of this test");
+        (await LeftOfTheImageAsync("background-color: #eee")).Should().Be(43, TheAdviceFails);
+    }
+
+    private static async Task<int> LeftOfTheImageAsync(string style) =>
+        Pdfium.Render(await Renderers.RenderAsync($$"""
+            <style>@page { size: 100pt 100pt; margin: 0 } body { margin: 0 }</style>
+            <div style="margin-left: 10.75pt"><svg viewBox="0 0 20 20" style="display: block; width: 20pt; height: 20pt; {{style}}"><rect width="20" height="20" fill="#35a0b8"/></svg></div>
+            """), Dpi * PixelsInAPointOfAFinePage)[0].BoundsOf((0x35, 0xa0, 0xb8))!.Value.Left;
+
     private static async Task<int> HeightOfTheNumberAboveTheLineAsync(string style)
     {
         var page = Pdfium.Render(await Renderers.RenderAsync($$"""

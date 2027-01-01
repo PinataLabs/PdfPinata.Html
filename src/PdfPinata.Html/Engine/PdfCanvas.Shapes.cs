@@ -27,6 +27,8 @@ internal sealed partial class PdfCanvas
     public override void DrawRectangle(Brush brush, double x, double y, double width, double height)
     {
         context.ThrowIfStopped();
+        if (IsContentBoxMark(brush))
+            return;
         if (ToXBrush(brush) is { } fill)
         {
             graphics.DrawRectangle(fill, x, y, width, height);
@@ -46,6 +48,8 @@ internal sealed partial class PdfCanvas
     public override void DrawPath(Brush brush, GraphicsPath path)
     {
         context.ThrowIfStopped();
+        if (IsContentBoxMark(brush))
+            return;
         var area = ((PdfPath)path).ToXPath();
         if (ToXBrush(brush) is { } fill)
             graphics.DrawPath(fill, area);
@@ -87,12 +91,13 @@ internal sealed partial class PdfCanvas
         }
     }
 
-    public override void DrawImage(Image image, Rect destRect) => Place(image, destRect);
+    public override void DrawImage(Image image, Rect destRect) => Place(image, InContentBox(destRect));
 
     public override void DrawImage(Image image, Rect destRect, Rect srcRect)
     {
         if (!(srcRect.Width > 0) || !(srcRect.Height > 0))
             return;
+        destRect = InContentBox(destRect);
         var (scaleX, scaleY) = (destRect.Width / srcRect.Width, destRect.Height / srcRect.Height);
         graphics.Save();
         graphics.IntersectClip(ToXRect(destRect));

@@ -28,6 +28,7 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
     {
         _clipStack.Push(rect);
         graphics.Save();
+        MoveToContentBox(rect);
         graphics.IntersectClip(ToXRect(rect));
     }
 

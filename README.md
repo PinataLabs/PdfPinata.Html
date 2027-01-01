@@ -56,15 +56,17 @@ A document looks the same on every machine, because the renderer uses only the f
 
 ## Trimmed, native and Blazor WebAssembly apps
 
-The library works in an app published trimmed or as native code (`PublishTrimmed`, `PublishAot`), and in a browser in a Blazor WebAssembly app. It gives no trim or AOT warning in any of them, and nor do PdfPinata and the engine.
+The library works in an app published trimmed or as native code (`PublishTrimmed`, `PublishAot`), and in a browser in a Blazor WebAssembly app. It gives no trim or AOT warning in any of them, and nor do PdfPinata and the engine. Blazor's own assemblies give some, which the Blazor SDK hides.
 
 - A browser has no fonts to use, so give the renderer fonts as bytes. `UseSystemFonts` finds nothing there.
+- A browser cannot read WOFF2 fonts, because .NET has no Brotli decoder there. A WOFF2 font in `HtmlRenderOptions.Fonts` makes the call fail. A WOFF2 font in `@font-face` is skipped without a message, and the text is set in another font. Use TTF, OTF or WOFF.
 - .NET runs on one thread in a browser, so the page does not respond while a document is rendered.
-- In Blazor the library adds 5.1 MB to the download, compressed with Brotli: the published files of a small app go from 3.1 MB to 8.1 MB. The engine is 3.8 MB of that, and PdfPinata 0.3 MB. Fonts come on top.
+- In Blazor the library adds 5.1 MB to the download, compressed with Brotli: the published files of a small app go from 3.1 MB to 8.1 MB. The engine is 3.8 MB of that, and PdfPinata with its typography assemblies 0.5 MB. Fonts come on top.
 
 That size is from .NET 10 without the `wasm-tools` workload. To measure it again, in PowerShell:
 
 ```powershell
+Remove-Item artifacts/with, artifacts/without -Recurse -Force -ErrorAction Ignore
 dotnet publish src/SmokeTests/Blazor --artifacts-path artifacts/with
 dotnet publish src/SmokeTests/Blazor --artifacts-path artifacts/without -p:WithLibrary=false
 foreach ($app in 'with', 'without') {

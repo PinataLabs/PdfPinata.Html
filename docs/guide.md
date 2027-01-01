@@ -11,6 +11,7 @@ How to render HTML, and what each option does. [The README](../README.md) has a 
 - The renderer reads no file and makes no network request, unless you let it. See [Images, style sheets and fonts that the HTML refers to](#images-style-sheets-and-fonts-that-the-html-refers-to).
 - Linear and radial gradients, opacity, blend modes, masks, and the `brightness`, `contrast` and `invert` filters are written as shapes and text, so they stay sharp at any size.
 - A blur, a soft shadow, the other filters, and a conic gradient are drawn as pictures. `HtmlRenderOptions.EffectResolution` sets their resolution, and the default is 150 pixels per inch. The text under a filter can still be selected and searched.
+- A repeating linear or radial gradient with very short repeats is drawn in their average colour, because PDF readers cannot show so many. Stripes of two colours down an A4 page need to repeat every 3 pixels or more.
 - A background cut to the shape of its text (`background-clip: text`) is drawn as shapes, and its text can be selected and searched. Where the font has no outlines, the whole background is painted.
 - An SVG `<pattern>` fill is not drawn yet, and `mix-blend-mode: plus-lighter` paints as normal. A mask does not hide a child that has an opacity or a filter of its own.
 - A link in the HTML is drawn as text, and is not yet a link in the PDF.
@@ -37,7 +38,7 @@ A document looks the same on every machine, because the renderer uses only the f
 
 ## Colour fonts and emoji
 
-The renderer draws the glyphs of a colour font in their colours, and their characters can be selected, searched and copied. Give it the font, as any other: it has no emoji font of its own. Name it after the font of the text, as in `font-family: 'Liberation Sans', 'Noto Color Emoji'`. A character that both fonts have, such as a digit or ©, then comes from the first.
+The renderer draws the glyphs of a colour font in their colours, and their characters can be selected, searched and copied. Chrome on Linux, and probably on macOS, [leaves most emoji out](layout-faults.md#faults-and-gaps-of-the-package) of what it copies. Give it the font, as any other: it has no emoji font of its own. Name it after the font of the text, as in `font-family: 'Liberation Sans', 'Noto Color Emoji'`. A character that both fonts have, such as a digit or ©, then comes from the first.
 
 These are drawn:
 

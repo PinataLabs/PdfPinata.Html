@@ -26,7 +26,7 @@ using (new AssertionScope())
 {
     text.Should().HaveCount(2);
     text[0].Should().ContainAll("Page 1 of 2", "Smoke test", "Set in the web font.", "Pinata", "12.50", "Sweets", "3.75");
-    text[^1].Should().ContainAll("Page 2 of 2", "The second page.", "\U0001F602", "\U0001F600");
+    text[^1].Should().ContainAll("Page 2 of 2", "The second page.");
 
     fonts.Should().Equal("Liberation Sans", "Pinata Colour V1", "Pinata Svg", "Source Code Pro");
     images.Should().HaveCount(5, "they are a PNG, a JPEG, a GIF, a WebP and the blur, whose size the engine chooses");

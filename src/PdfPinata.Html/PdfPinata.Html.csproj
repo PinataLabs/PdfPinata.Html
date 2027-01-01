@@ -7,7 +7,13 @@
     <Description>Turns HTML and CSS into pages of a PdfPinata document, with no browser.</Description>
     <!-- Not packed until PdfPinata is a package reference: a package cannot depend on a project in a submodule. -->
     <IsPackable>false</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+
+  <!-- Has the compiler report a call to what .NET does not have in a browser, such as starting a thread. -->
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
 
   <!--
     Where PdfPinata comes from, and the only place that says so. The newest package, 0.7.0, is older

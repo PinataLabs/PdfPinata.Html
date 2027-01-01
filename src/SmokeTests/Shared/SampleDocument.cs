@@ -1,0 +1,72 @@
+using PdfPinata.Pdf;
+
+namespace PdfPinata.Html.SmokeTests;
+
+internal static class SampleDocument
+{
+    private const string Html = """
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+        <style>
+        @font-face { font-family: 'Web Font'; src: url(data:font/otf;base64,{{font}}) format('opentype'); }
+        @page { size: A5; margin: 40pt; @top-center { content: 'Page ' counter(page) ' of ' counter(pages); } }
+        body { font-family: 'Liberation Sans'; font-size: 11pt; }
+        h1, th { font-weight: normal; }
+        table { border-collapse: collapse; width: 100%; }
+        td, th { border: 1pt solid #336699; padding: 4pt; text-align: left; }
+        .box { height: 50pt; margin: 8pt 0; }
+        .gradient { background: linear-gradient(90deg, #cc0000, #0000cc); }
+        .blurred { background: #008000; filter: blur(4px); }
+        .web { font-family: 'Web Font'; }
+        .second { break-before: page; }
+        </style>
+        </head>
+        <body>
+        <h1>Smoke test</h1>
+        <p class="web">Set in the web font.</p>
+        <table>
+        <thead><tr><th>Item</th><th>Price</th></tr></thead>
+        <tbody><tr><td>Pinata</td><td>12.50</td></tr><tr><td>Sweets</td><td>3.75</td></tr></tbody>
+        </table>
+        <div class="box gradient"></div>
+        <div class="box blurred"></div>
+        <div class="second">
+        <p>The second page.</p>
+        <img src="data:image/png;base64,{{image}}" alt="" width="200">
+        <img src="data:image/jpeg;base64,{{jpeg}}" alt="" width="80">
+        <img src="data:image/gif;base64,{{gif}}" alt="" width="40">
+        <img src="data:image/webp;base64,{{webp}}" alt="" width="40">
+        <svg width="100" height="60"><circle cx="30" cy="30" r="25" fill="#ffaa00"/></svg>
+        </div>
+        </body>
+        </html>
+        """;
+
+    public static async Task<byte[]> RenderAsync()
+    {
+        var options = new HtmlRenderOptions();
+        options.Fonts.Add(Resource("LiberationSans-Regular.ttf"));
+        var html = Html
+            .Replace("{{font}}", Convert.ToBase64String(Resource("SourceCodePro-Regular.otf")))
+            .Replace("{{image}}", Convert.ToBase64String(Resource("image.png")))
+            .Replace("{{jpeg}}", Convert.ToBase64String(Resource("image.jpg")))
+            .Replace("{{gif}}", Convert.ToBase64String(Resource("image.gif")))
+            .Replace("{{webp}}", Convert.ToBase64String(Resource("image.webp")));
+
+        var document = new PdfDocument();
+        await new HtmlDocumentRenderer(options).RenderAsync(html, document);
+        using var pdf = new MemoryStream();
+        document.Save(pdf, closeStream: false);
+        return pdf.ToArray();
+    }
+
+    private static byte[] Resource(string name)
+    {
+        using var resource = typeof(SampleDocument).Assembly.GetManifestResourceStream(name)
+            ?? throw new InvalidOperationException($"{name} is not embedded.");
+        var bytes = new byte[resource.Length];
+        resource.ReadExactly(bytes);
+        return bytes;
+    }
+}

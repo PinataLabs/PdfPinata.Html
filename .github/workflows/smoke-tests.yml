@@ -1,0 +1,98 @@
+name: Smoke Tests
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  console:
+    name: ${{ matrix.publish }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - publish: trimmed
+            native: false
+          - publish: native
+            native: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+      - name: Install the native toolchain
+        if: matrix.native
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+      - name: Publish, with no trim or AOT warning allowed
+        run: dotnet publish src/SmokeTests/Console -p:Native=${{ matrix.native }} -o artifacts/console
+      # A native publish leaves no managed assembly. Without this, a publish that was not native
+      # would pass the checks below.
+      - name: Make sure of what was published
+        run: |
+          managed=false
+          if [ -e artifacts/console/Console.dll ]; then managed=true; fi
+          test "$managed" != "${{ matrix.native }}"
+      - name: Render
+        run: artifacts/console/Console artifacts/${{ matrix.publish }}.pdf
+      - name: Check
+        run: dotnet run --project src/SmokeTests/Check -c Release -- artifacts/${{ matrix.publish }}.pdf
+      - name: Keep the PDF of a failed check
+        uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ${{ matrix.publish }}
+          path: artifacts/*.pdf
+      - name: Publish the whole library, for warnings in what the document does not use
+        run: dotnet publish src/SmokeTests/Console -p:Native=${{ matrix.native }} -p:Rooted=true --artifacts-path artifacts/rooted
+
+  blazor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Setup dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+      - name: Publish
+        run: dotnet publish src/SmokeTests/Blazor -o artifacts/blazor
+      # The build puts playwright.ps1 beside the program, and it installs the browser that this
+      # version of Microsoft.Playwright drives.
+      - name: Install the browser
+        run: |
+          dotnet build src/SmokeTests/Check -c Release
+          sudo apt-get update
+          pwsh src/SmokeTests/Check/bin/Release/net10.0/playwright.ps1 install --with-deps --only-shell chromium
+      - name: Render in the browser and check
+        run: dotnet run --project src/SmokeTests/Check -c Release --no-build -- artifacts/blazor.pdf artifacts/blazor/wwwroot
+      - name: Keep the PDF of a failed check
+        uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: blazor
+          path: artifacts/*.pdf
+      # The console programs leave out the code that only a browser runs, so this is the publish
+      # that reports on it.
+      - name: Publish the whole library, for warnings in what the document does not use
+        run: dotnet publish src/SmokeTests/Blazor -p:Rooted=true --artifacts-path artifacts/rooted

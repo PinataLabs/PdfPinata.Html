@@ -1,0 +1,19 @@
+<Project>
+
+  <Import Project="..\..\Directory.Build.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!--
+    The trimmer reports only on code that it keeps. A publish with -p:Rooted=true keeps the library and
+    what it draws with whole, so it warns about a feature that the sample document does not use. Do
+    not render with such a publish: it cannot show what trimming takes away.
+  -->
+  <ItemGroup Condition="'$(Rooted)' == 'true'">
+    <TrimmerRootAssembly Include="PdfPinata.Html;PdfPinata;PinataLabs.Typography;PinataLabs.Typography.Unicode;PeachBrackets;PeachDrawing;PeachDrawing.Core;PeachDrawing.Svg;PeachDrawing.Text;PeachDrawing.Text.Data;PeachImage;MimeKit.Core;ICSharpCode.SharpZipLib" />
+  </ItemGroup>
+
+</Project>

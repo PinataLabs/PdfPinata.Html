@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The engine ships a build for each of these and for nothing older. -->
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Turns HTML and CSS into pages of a PdfPinata document, with no browser.</Description>
+    <!-- Not packed until PdfPinata is a package reference: a package cannot depend on a project in a submodule. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!--
+    Where PdfPinata comes from, and the only place that says so. The newest package, 0.7.0, is older
+    than the API this library draws through, so it is built from the submodule, which is pinned to
+    one commit. When a package has that API, replace this with a PackageReference and remove the
+    submodule.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\external\PdfPinata\src\PdfPinata\PdfPinata.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="PeachBrackets" Version="$(PeachEngineVersion)" />
+    <PackageReference Include="PeachDrawing" Version="$(PeachEngineVersion)" />
+    <PackageReference Include="PeachDrawing.Core" Version="$(PeachEngineVersion)" />
+    <PackageReference Include="PeachDrawing.Svg" Version="$(PeachEngineVersion)" />
+    <PackageReference Include="PeachDrawing.Text" Version="$(PeachEngineVersion)" />
+    <PackageReference Include="PeachDrawing.Text.Data" Version="$(PeachEngineVersion)" />
+  </ItemGroup>
+
+</Project>

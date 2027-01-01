@@ -1,5 +1,6 @@
 using PdfPinata.Drawing;
 using PdfPinata.Fonts;
+using PeachDrawing;
 using PeachDrawing.Core;
 using PeachDrawing.Text;
 using PeachDrawing.Text.Shaping;
@@ -38,6 +39,17 @@ internal sealed partial class PdfCanvas
                 features ?? ShapeSettings.Default)
             ?.Select(span => new InkSpan(span.Start + origin.X, span.End + origin.X)).ToArray();
     }
+
+    /// <summary>
+    /// Null tells the engine the font has no outlines, and it then paints a background that is to be
+    /// cut to the text over the whole box. A lone no-break space has no outline in any font, and is
+    /// no reason for that, so it is an empty outline.
+    /// </summary>
+    public override GraphicsPath? GetTextOutline(string str, Font font, PaintPoint baselineOrigin, double letterSpacing = 0,
+        ShapeSettings? features = null) =>
+        string.IsNullOrWhiteSpace(str)
+            ? GetGraphicsPath()
+            : TextOutlineBuilder.Build(GetGraphicsPath(), font, PixelsPerPoint, str, baselineOrigin, letterSpacing, features ?? ShapeSettings.Default);
 
     /// <summary>
     /// Draws a word. A word turned round for right-to-left display arrives in the order it is drawn,
@@ -85,7 +97,7 @@ internal sealed partial class PdfCanvas
 
     private void DrawRun(string str, Font font, PaintColor color, double x, double baseline, double letterSpacing, ShapeSettings settings)
     {
-        if (str.Length == 0 || (color.A == 0 && !InvisibleText))
+        if (str.Length == 0)
             return;
         var typeface = font.Typeface!;
         var unitsPerEm = typeface.Metrics.UnitsPerEm;
@@ -121,9 +133,9 @@ internal sealed partial class PdfCanvas
     }
 
     /// <summary>
-    /// The engine asks for invisible text over a picture it has drawn of the same text, so that the
-    /// text can still be selected and searched. PdfPinata has no text that is not painted, so the
-    /// text is painted fully transparent.
+    /// The engine asks for invisible text over a picture or an outline it has drawn of the same text,
+    /// so that the text can still be selected and searched. PdfPinata has no text that is not painted,
+    /// so the text is painted fully transparent.
     /// </summary>
     private XSolidBrush TextBrush(PaintColor color) => new(InvisibleText ? XColor.FromArgb(0, 0, 0, 0) : ToXColor(color));
 

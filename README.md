@@ -36,7 +36,8 @@ document.Save("hello.pdf");
 - The HTML can load images and fonts from `data:` URIs only. The renderer reads no file and makes no network request.
 - Linear and radial gradients, opacity, blend modes, masks, and the `brightness`, `contrast` and `invert` filters are written as shapes and text, so they stay sharp at any size.
 - A blur, a soft shadow, the other filters, and a conic gradient are drawn as pictures. `HtmlRenderOptions.EffectResolution` sets their resolution, and the default is 150 pixels per inch. The text under a filter can still be selected and searched.
-- A background cut to the shape of its text (`background-clip: text`) is drawn as the whole background. An outline round text (`-webkit-text-stroke`) and an SVG `<pattern>` fill are not drawn yet.
+- A background cut to the shape of its text (`background-clip: text`) is drawn as shapes, and its text can be selected and searched. Where the font has no outlines, the whole background is painted.
+- An SVG `<pattern>` fill is not drawn yet, and `mix-blend-mode: plus-lighter` paints as normal. A mask does not hide a child that has an opacity or a filter of its own.
 - A link in the HTML is drawn as text, and is not yet a link in the PDF.
 - A variable font is drawn at its default weight and width. Add a font file for each weight the HTML uses.
 - A call that fails or is cancelled leaves the document with the pages it had before.

@@ -134,6 +134,8 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
             nesting.CheckStyleSheet(Text());
         if (isSvg && !nesting.CheckSvg(content))
             return null;
+        if (isSvg)
+            content = SvgImage.WithoutReferences(content, nesting.IsDocument(address));
         // A frame reads a style sheet in the same way as a link to it does.
         if (isStyleSheet && nesting.LoadsFrames)
             nesting.CheckHtml(Text(), address);
@@ -158,11 +160,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
             return Checked(FramePage.Empty);
         }
 
-        byte[] Checked(string html)
-        {
-            nesting.CheckHtml(html, address);
-            return Encoding.UTF8.GetBytes(html);
-        }
+        byte[] Checked(string html) => Encoding.UTF8.GetBytes(nesting.CheckHtml(html, address));
 
         bool Is(string part) => type?.Contains(part, StringComparison.OrdinalIgnoreCase) == true;
 

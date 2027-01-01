@@ -42,7 +42,7 @@ internal static class References
         ("SVG image by xlink", "png", address => $"<svg width=50 height=50><image xlink:href='{address}' width=50 height=50 /></svg>", true),
         ("SVG use", "svg", address => $"<svg width=50 height=50><use href='{address}#a' /></svg>", false),
         ("SVG feImage", "png", address => $"<svg width=50 height=50><filter id=f><feImage href='{address}' /></filter><rect width=50 height=50 filter='url(#f)' /></svg>", true),
-        ("image in an SVG image", "png", address => SvgImage($"<image href='{address}' width='50' height='50'/>"), true),
+        ("image in an SVG image", "png", address => SvgImage($"<image href='{address}' width='50' height='50'/>"), false),
         ("style sheet of an SVG image", "css", address => SvgImage($"<style>@import url('{address}');</style><rect width='50' height='50'/>"), false),
         ("external entity of an SVG image", "svg", address => ImageOf($"<!DOCTYPE svg [<!ENTITY a SYSTEM '{address}'>]><svg xmlns='http://www.w3.org/2000/svg'><text>&a;</text></svg>"), false),
         ("external DTD of an SVG image", "dtd", address => ImageOf($"<!DOCTYPE svg SYSTEM '{address}'><svg xmlns='http://www.w3.org/2000/svg' width='50' height='50'/>"), false),
@@ -50,7 +50,8 @@ internal static class References
 
     /// <summary>
     /// Each kind of reference, to a file in a folder. The ones that are not loaded are those the
-    /// engine has no use for when it makes pages, so not even a loader is asked for them.
+    /// engine has no use for when it makes pages, or that a browser does not load, so not even a
+    /// loader is asked for them.
     /// </summary>
     public static IEnumerable<(string Kind, string Address, string Html, bool IsLoaded)> To(Uri folder) =>
         from reference in All

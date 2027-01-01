@@ -32,7 +32,8 @@ public sealed class HtmlRenderResult
     /// The addresses the HTML refers to and may not have, each once: those the loader refused, or,
     /// with no <see cref="HtmlRenderOptions.ResourceLoader"/>, all that are not <c>data:</c> URIs.
     /// A relative address with nothing to resolve it against is listed by its path. An address
-    /// longer than 200 characters is cut off there.
+    /// longer than 200 characters is cut off there. What an SVG drawing names is not listed where the
+    /// drawing is used as an image, because it is never loaded.
     /// </summary>
     public IReadOnlyList<string> RefusedResources { get; }
 

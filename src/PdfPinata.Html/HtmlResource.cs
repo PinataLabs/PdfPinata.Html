@@ -8,6 +8,8 @@ namespace PdfPinata.Html;
 /// addresses you know and refuse every other one: an address can name a file, or a machine only your
 /// network can reach. Calls that run at the same time call the loader at the same time. A call asks
 /// for each address once. An exception from the loader stops the call, and reaches its caller.
+/// It is not asked for what an SVG drawing names where the drawing is used as an image, as in an
+/// <c>img</c> or a background, because a browser does not load that.
 /// </remarks>
 /// <param name="address">
 /// The absolute address. A relative one in the HTML is resolved against its <c>base</c> element and

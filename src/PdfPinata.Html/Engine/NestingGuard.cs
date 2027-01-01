@@ -10,6 +10,7 @@ namespace PdfPinata.Html.Engine;
 /// Refuses what would overflow the stack inside the engine, which ends the process. The engine limits
 /// the depth of HTML elements and checks the stack in some of its walks, but not in its reading of
 /// brackets, nested rules and long sums in CSS, its chains of sibling elements, or its walks over an SVG image.
+/// It reads all HTML and SVG on the way to the engine, so it also finds which SVG drawings are images and which are documents.
 /// </summary>
 /// <remarks>
 /// It does not work out how deep the engine will go, only how deep it could: each bracket is taken as
@@ -31,6 +32,7 @@ internal sealed partial class NestingGuard
     private long _styleSheets;
     private long _longestValue;
     private long _mostSiblings;
+    private readonly HashSet<string> _documents = [];
     private int _deepestHtml, _deepestSvg, _uses, _references, _primitives, _embedded;
 
     public bool HasFrames { get; private set; }
@@ -49,17 +51,26 @@ internal sealed partial class NestingGuard
         (Math.Max(HasFrames ? DeepestFrame : 0, _embedded) + 1L)
         * (_deepestHtml + (1L + Math.Min(_uses, DeepestUse) + _references) * _deepestSvg + _primitives * (DeepestFilterInput + 1L) + 1);
 
+    /// <summary>
+    /// Whether an <c>object</c> or an <c>embed</c> shows what is at an address. An SVG drawing is then
+    /// a document, and has the images it names. The engine asks once for an address, so it is then
+    /// one wherever else the HTML uses it too.
+    /// </summary>
+    public bool IsDocument(Uri address) => _documents.Contains(WithoutFragment(address));
+
     /// <summary>Checks a page, whose references the engine resolves against <paramref name="address"/>.</summary>
+    /// <returns>
+    /// The page for the engine: the same string, unless an inline SVG drawing has an SVG image in a
+    /// <c>data:</c> URI that names other images. The engine reads that image itself, and would load them.
+    /// </returns>
     /// <exception cref="InvalidOperationException">The engine could run out of stack.</exception>
-    public void CheckHtml(string html, Uri address)
+    public string CheckHtml(string html, Uri address)
     {
-        var frames = new Queue<(string Html, Uri[] Bases, int Depth)>([(html, [address], 0)]);
-        while (frames.TryDequeue(out var frame))
-        {
-            foreach (var (inner, bases) in Walk(frame.Html, frame.Bases))
-                if (frame.Depth < DeepestFrame)
-                    frames.Enqueue((inner, bases, frame.Depth + 1));
-        }
+        var page = Walk(html, [address], 0);
+        // Written and read again, a page can nest in another way than it did.
+        if (!ReferenceEquals(page, html))
+            Walk(page, [address], 0);
+        return page;
     }
 
     /// <exception cref="InvalidOperationException">The engine could run out of stack.</exception>
@@ -104,14 +115,18 @@ internal sealed partial class NestingGuard
 
     /// <summary>
     /// Checks one page. The engine could resolve its references against any of <paramref name="bases"/>
-    /// and against any <c>base</c> element in it: which one it takes is not worked out.
+    /// and against any <c>base</c> element in it: which one it takes is not worked out. Then checks the
+    /// frames that it carries.
     /// </summary>
-    /// <returns>The HTML of the frames in it, each with what its own references could be resolved against.</returns>
-    private List<(string Html, Uri[] Bases)> Walk(string html, Uri[] bases)
+    private string Walk(string html, Uri[] bases, int frameDepth)
     {
-        var (pages, addresses, baseAddresses) = (new List<string>(), new List<string>(), new List<string>());
+        const string shadow = "shadowrootmode", noShadow = "data-pdfpinata-mode";
+        var (pages, addresses, documents, baseAddresses) = (new List<Attr>(), new List<Attr>(), new List<string>(), new List<string>());
+        var replacements = new List<(Attr Attribute, string Value)>();
+        var deepest = 0;
         // A closed shadow tree cannot be reached once it is made, so its template is kept as one.
-        var document = Document.ParseHtmlUnsafe(html.Replace("shadowrootmode", "data-mode", StringComparison.OrdinalIgnoreCase));
+        // The parser keeps a carriage return, and the first line of a pre element would then not survive being written.
+        var document = Document.ParseHtmlUnsafe(html.Replace("\r\n", "\n").Replace('\r', '\n').Replace(shadow, noShadow, StringComparison.OrdinalIgnoreCase));
         var toWalk = new Stack<(Node Node, long Siblings, int Depth, int SvgDepth)>([(document, 0, 0, 0)]);
         while (toWalk.TryPop(out var at))
         {
@@ -125,22 +140,29 @@ internal sealed partial class NestingGuard
                     _deepestHtml = Math.Max(_deepestHtml, ++depth);
                 var isFrame = element.LocalName is "iframe" or "frame";
                 HasFrames |= isFrame;
+                deepest = Math.Max(deepest, depth + svgDepth);
                 foreach (var attribute in element.Attributes)
                 {
                     if (isFrame && attribute.Name == "srcdoc")
                     {
-                        pages.Add(attribute.Value);
+                        pages.Add(attribute);
                         continue;
                     }
                     if (isFrame && attribute.Name == "src")
-                        addresses.Add(attribute.Value.Trim());
+                        addresses.Add(attribute);
+                    else if ((element.LocalName, attribute.Name) is ("object", "data") or ("embed", "src"))
+                        documents.Add(attribute.Value);
                     else if (element.LocalName == "base" && attribute.Name == "href")
                         baseAddresses.Add(attribute.Value);
 
                     if (!attribute.Value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                         CheckValue(attribute.Value);
                     else if (element.LocalName != "img" && DataUri.TryDecode(attribute.Value, out var type, out var image) && type.Contains("svg", StringComparison.OrdinalIgnoreCase))
+                    {
                         CheckSvg(image);
+                        if (svgDepth > 0 && element.LocalName is "image" or "feImage" && SvgImage.WithoutReferences(attribute.Value) is var stripped && stripped != attribute.Value)
+                            replacements.Add((attribute, stripped));
+                    }
                 }
                 if (element.Content is { } template)
                     toWalk.Push((template, at.Siblings + 1, depth, svgDepth));
@@ -157,9 +179,15 @@ internal sealed partial class NestingGuard
         ThrowIfOverBudget();
 
         bases = [.. bases, .. from start in bases from relative in baseAddresses where Uri.TryCreate(start, relative, out var own) && own.IsAbsoluteUri select new Uri(start, relative)];
-        var frames = pages.Select(page => (page, bases)).ToList();
-        foreach (var address in addresses)
+        _documents.UnionWith(from start in bases from name in documents let address = Resolve(start, name) where address is not null select WithoutFragment(address));
+        foreach (var page in pages)
         {
+            if (WalkFrame(page.Value, bases) is { } changed)
+                replacements.Add((page, changed));
+        }
+        foreach (var attribute in addresses)
+        {
+            var address = attribute.Value.Trim();
             // The engine makes no frame of these.
             if (address.StartsWith("about:", StringComparison.OrdinalIgnoreCase) || address.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase))
                 continue;
@@ -169,12 +197,32 @@ internal sealed partial class NestingGuard
                 // An address that is not a data: URI can still become one, against a base that is.
                 if (resolved.Scheme != "data")
                     LoadsFrames = true;
-                else if (DataUri.TryDecode(resolved.OriginalString, out _, out var page))
-                    frames.Add((Encoding.UTF8.GetString(page), [resolved]));
+                else if (DataUri.TryDecode(resolved.OriginalString, out var type, out var page) && WalkFrame(Encoding.UTF8.GetString(page), [resolved]) is { } changed)
+                    replacements.Add((attribute, $"data:{type};base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(changed))}"));
             }
         }
-        return frames;
+        if (replacements.Count == 0)
+            return html;
+
+        // Writing the page nests as deeply as its elements.
+        if (deepest > 2 * DeepestElement)
+            throw TooDeep();
+        foreach (var (attribute, value) in replacements)
+            attribute.Value = value;
+        return string.Concat(document.ChildNodes.Select(node => node switch
+        {
+            DocumentType { PublicId.Length: > 0 } kind => $"<!DOCTYPE {kind.Name} PUBLIC \"{kind.PublicId}\" \"{kind.SystemId}\">",
+            DocumentType => "<!DOCTYPE html>",
+            Element root => root.OuterHtml.Replace(noShadow, shadow, StringComparison.Ordinal),
+            _ => "",
+        }));
+
+        // Null where the engine makes no frame of it, or nothing in it was replaced.
+        string? WalkFrame(string page, Uri[] own) =>
+            frameDepth < DeepestFrame && Walk(page, own, frameDepth + 1) is var changed && !ReferenceEquals(changed, page) ? changed : null;
     }
+
+    private static string WithoutFragment(Uri address) => address.AbsoluteUri.Split('#')[0];
 
     private static Uri? Resolve(Uri start, string address)
     {

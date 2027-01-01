@@ -34,5 +34,4 @@ Each has an issue, which says more.
 - A WOFF2 font in `@font-face` is skipped in a browser, and nothing says so ([issue 16](https://github.com/PinataLabs/PdfPinata.Html/issues/16)).
 - A repeating radial gradient whose last stop is inside its radius repeats at the wrong length ([issue 17](https://github.com/PinataLabs/PdfPinata.Html/issues/17)).
 - The glyphs of a colour font are not drawn, and nothing says so ([issue 22](https://github.com/PinataLabs/PdfPinata.Html/issues/22)).
-- An SVG image loads the images that it names, through your loader. A browser does not load them ([issue 26](https://github.com/PinataLabs/PdfPinata.Html/issues/26)).
 - The limits do not stop all that hostile HTML can do ([issue 19](https://github.com/PinataLabs/PdfPinata.Html/issues/19)). See [Limits](guide.md#limits).

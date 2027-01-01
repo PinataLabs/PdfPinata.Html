@@ -161,7 +161,7 @@ public class MissingFontTests
     [Test]
     public async Task A_page_header_whose_var_cannot_be_worked_out_is_reported_by_the_var()
     {
-        foreach (var root in new[] { "", "html.dark { --brand: 'Source Code Pro' }", $":root {{ --brand: {new string('x', 100_000)} }}", ":root { --brand: var(--brand) }" })
+        foreach (var root in new[] { "html.dark { --brand: 'Source Code Pro' }", $":root {{ --brand: {new string('x', 100_000)} }}", ":root { --brand: var(--brand) }" })
         {
             var (missing, _) = await RenderAsync($"<style>{root} @page {{ @top-left {{ content: 'x'; font-family: var(--brand) }} }}</style>");
 

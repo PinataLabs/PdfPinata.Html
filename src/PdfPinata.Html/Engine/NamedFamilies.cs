@@ -51,13 +51,14 @@ internal sealed partial class NamedFamilies
     /// The lists that the <c>@page</c> rules name for page margin boxes. The public object model of
     /// the engine's CSS has no margin boxes, so the rules are found here, and the engine reads the declarations in them.
     /// </summary>
-    /// <returns>Each list, and the <c>var()</c> in it. Where the <c>var()</c> cannot be worked out, the list is empty.</returns>
+    /// <returns>Each list, and the <c>var()</c> in it. Where that is defined and cannot be worked out, the list is empty.</returns>
     public IEnumerable<(string[] Families, string? Variable)> MarginBoxLists() =>
         from declarations in _marginBoxDeclarations.Distinct()
-        let variable = FontValue().Matches(declarations).LastOrDefault() is { } font ? Variable().Match(font.Groups["value"].Value) : Match.Empty
-        let families = FamiliesOf(variable.Success ? Substitute(declarations) : declarations)
-        where families.Length > 0 || variable.Success
-        select (families, variable.Success ? $"var({variable.Groups["name"].Value})" : null);
+        let font = FontValue().Matches(declarations).LastOrDefault()
+        let variable = font is null ? "" : Variable().Match(font.Groups["value"].Value).Groups["name"].Value
+        let families = FamiliesOf(variable.Length > 0 ? Substitute(declarations) : declarations)
+        where families.Length > 0 || _customProperties.ContainsKey(variable)
+        select (families, variable.Length > 0 ? $"var({variable})" : null);
 
     private IEnumerable<string> Names(string text)
     {
@@ -134,17 +135,26 @@ internal sealed partial class NamedFamilies
         return declarations;
     }
 
-    /// <summary>Takes in the custom properties of the root element, which are those a page has. The last one counts.</summary>
+    /// <summary>
+    /// Takes in the custom properties of the root element, which are those a page has. The last one
+    /// counts. Those of other rules, which may be for the root too, are only known to be there.
+    /// </summary>
     private void ReadCustomProperties(IEnumerable<CssRule> rules)
     {
         foreach (var rule in rules)
         {
             if (rule is CssGroupingRule group && !(rule is CssMediaRule media && NotForPrint().IsMatch(media.ConditionText)))
                 ReadCustomProperties(group.CssRules);
-            if (rule is not CssStyleRule { Style: var style } styleRule || !RootSelector().IsMatch(styleRule.SelectorText))
+            if (rule is not CssStyleRule { Style: var style } styleRule)
                 continue;
+            var isForRoot = RootSelector().IsMatch(styleRule.SelectorText);
             foreach (var name in style.Where(name => name.StartsWith("--", StringComparison.Ordinal)))
-                _customProperties[name] = style.GetPropertyValue(name);
+            {
+                if (isForRoot)
+                    _customProperties[name] = style.GetPropertyValue(name);
+                else
+                    _customProperties.TryAdd(name, "var()");
+            }
         }
     }
 

@@ -75,6 +75,32 @@ public class VectorEffectTests
     [Test]
     [Arguments(Readers.Pdfium)]
     [Arguments(Readers.Ghostscript)]
+    public async Task A_repeating_radial_gradient_with_a_stop_before_its_middle_repeats_at_the_length_of_its_stops(string reader)
+    {
+        var page = await PageOfShapesAsync(reader,
+            Box("background: repeating-radial-gradient(circle 20pt at left, #f00 -10pt, #f00 5pt, #00f 5pt, #00f 20pt)"));
+
+        foreach (var red in new[] { 2, 27, 57 })
+            page.At(40 + red, 65).ShouldBeNear((255, 0, 0), $"{red} points from the middle is in the first half of a repeat");
+        foreach (var blue in new[] { 12, 42, 72 })
+            page.At(40 + blue, 65).ShouldBeNear((0, 0, 255), $"{blue} points from the middle is in the second half of a repeat");
+    }
+
+    /// <summary>Stops all at one place leave no length to repeat, and CSS paints their average, before the middle as after it.</summary>
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task A_repeating_radial_gradient_of_no_length_before_its_middle_is_the_average_of_its_colours(string reader)
+    {
+        var page = await PageOfShapesAsync(reader, Box("background: repeating-radial-gradient(circle 20pt at left, #f00 -5pt, #00f -5pt)"));
+
+        foreach (var distance in new[] { 2, 50, 99 })
+            page.At(40 + distance, 65).ShouldBeNear((128, 0, 128), $"{distance} points from the middle is half red and half blue");
+    }
+
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
     public async Task An_element_with_an_opacity_fades_as_one_piece(string reader)
     {
         var html = Box("opacity: .5; position: relative", """

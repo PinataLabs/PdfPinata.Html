@@ -146,14 +146,28 @@ internal sealed partial class PdfCanvas
         var squash = radial.RadiusY / radial.RadiusX;
         var focus = new XPoint(radial.Focus.X, radial.Center.Y + (radial.Focus.Y - radial.Center.Y) / squash);
         var toEllipse = new XMatrix(1, 0, 0, squash, 0, radial.Center.Y * (1 - squash));
+        var line = radial.Spread == GradientSpread.Repeat ? MovedPastStart(radial.Stops) : radial.Stops;
         // A circle has no radius below none, so the gradient starts at the start of its line.
-        var (_, to, stops) = ToXStops(radial.Stops, earliest: 0);
+        var (_, to, stops) = ToXStops(line, earliest: 0);
         var outer = new XPoint(focus.X + (radial.Center.X - focus.X) * to, focus.Y + (radial.Center.Y - focus.Y) * to);
         return new XRadialGradientBrush(focus, outer, radial.FocusRadius, radial.FocusRadius + (radial.RadiusX - radial.FocusRadius) * to, stops)
         {
             ExtendLeft = true, ExtendRight = true, Repeat = radial.Spread == GradientSpread.Repeat,
             Transform = radial.Transform is { } own ? toEllipse * ToXMatrix(own) : toEllipse,
         };
+    }
+
+    /// <summary>
+    /// A repeating gradient's stops, moved on by whole repeats until none lies before the start of the line. Stops
+    /// with no length between them have no repeat to move by, and go to the start, to be painted as their average.
+    /// </summary>
+    private static IReadOnlyList<GradientStop> MovedPastStart(IReadOnlyList<GradientStop> stops)
+    {
+        if (stops is not [{ Position: < 0 } first, .., var last])
+            return stops;
+        var repeat = last.Position - first.Position;
+        var onwards = repeat > 0 ? Math.Ceiling(-first.Position / repeat) * repeat : -first.Position;
+        return [.. stops.Select(stop => stop with { Position = stop.Position + onwards })];
     }
 
     /// <summary>

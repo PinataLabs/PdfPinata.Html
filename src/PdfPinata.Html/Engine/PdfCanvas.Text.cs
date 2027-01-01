@@ -142,7 +142,7 @@ internal sealed partial class PdfCanvas
         if (isOfALine)
             NoteLine(str, x + run.WidthAt(font.Size) / 2, baseline);
         var (drawn, fill, at) = (ToXFont(font), TextBrush(color), new XPoint(x, baseline));
-        Content.KeepText(_reads, InkOf(run, str, font, at), fill.Color.A >= 1, page => page.DrawShapedRun(run, str, drawn, fill, at));
+        Content.KeepText(_reads, InkOf(run, str, font, at), fill.Color.A >= 1, IsMadeBold(font), page => page.DrawShapedRun(run, str, drawn, fill, at));
     }
 
     public override void DrawGlyphs(IReadOnlyList<GlyphPlacement> glyphs, Font font, PaintColor color)
@@ -157,7 +157,7 @@ internal sealed partial class PdfCanvas
                 typeface.Metrics.UnitsPerEm);
             // A glyph reached by its number alone stands for no character, and a run has to name one.
             var (text, at) = (string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text, new XPoint(glyph.X, glyph.Y));
-            Content.KeepText(_reads, InkOf(run, glyph.Text, font, at), fill.Color.A >= 1, page => page.DrawShapedRun(run, text, drawn, fill, at));
+            Content.KeepText(_reads, InkOf(run, glyph.Text, font, at), fill.Color.A >= 1, IsMadeBold(font), page => page.DrawShapedRun(run, text, drawn, fill, at));
         }
     }
 
@@ -223,7 +223,7 @@ internal sealed partial class PdfCanvas
             pen += glyph.Advance * unit;
         }
 
-        if ((font.SyntheticStyle & SyntheticStyle.Bold) != 0)
+        if (IsMadeBold(font))
         {
             var reach = font.Size * ReachOfBold;
             (left, top, right, bottom) = (left - reach, top - reach, right + reach + font.Size * SpaceOfBold * run.Glyphs.Count, bottom + reach);
@@ -240,10 +240,12 @@ internal sealed partial class PdfCanvas
     /// </summary>
     private XSolidBrush TextBrush(PaintColor color) => new(InvisibleText ? XColor.FromArgb(0, 0, 0, 0) : ToXColor(color));
 
+    private static bool IsMadeBold(Font font) => (font.SyntheticStyle & SyntheticStyle.Bold) != 0;
+
     private XFont ToXFont(Font font)
     {
         var style = XFontStyle.Regular;
-        if ((font.SyntheticStyle & SyntheticStyle.Bold) != 0)
+        if (IsMadeBold(font))
             style |= XFontStyle.Bold;
         if ((font.SyntheticStyle & SyntheticStyle.Italic) != 0)
             style |= XFontStyle.Italic;

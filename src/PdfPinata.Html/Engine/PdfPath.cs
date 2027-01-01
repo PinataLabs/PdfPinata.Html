@@ -34,11 +34,11 @@ internal sealed class PdfPath : GraphicsPath
             : Rect.FromLTRB(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
     }
 
-    /// <summary>A box the path lies in: that of the ends of its lines and curves, and of the points that pull its curves.</summary>
-    public Rect Reach()
+    /// <summary>A box the path lies in: that of the ends of its lines and curves, and of the points that pull its curves. Null for a path with no line.</summary>
+    public Rect? Reach()
     {
         var (left, top, right, bottom) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
-        foreach (var contour in GetCurveContours())
+        foreach (var contour in GetCurveContours().Where(contour => contour.Commands.Count > 0))
         {
             Add(contour.Start);
             foreach (var command in contour.Commands)
@@ -50,7 +50,7 @@ internal sealed class PdfPath : GraphicsPath
                 Add(command.Control2);
             }
         }
-        return left > right ? default : Rect.FromLTRB(left, top, right, bottom);
+        return left > right ? null : Rect.FromLTRB(left, top, right, bottom);
 
         void Add(PaintPoint point) =>
             (left, top, right, bottom) = (Math.Min(left, point.X), Math.Min(top, point.Y), Math.Max(right, point.X), Math.Max(bottom, point.Y));

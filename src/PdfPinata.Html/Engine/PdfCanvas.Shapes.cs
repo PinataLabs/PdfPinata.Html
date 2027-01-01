@@ -44,10 +44,10 @@ internal sealed partial class PdfCanvas
 
     public override void DrawPath(Pen pen, GraphicsPath path)
     {
-        if (ToXPen(pen) is not { } stroke)
+        if (ToXPen(pen) is not { } stroke || ((PdfPath)path).Reach() is not { } line)
             return;
         var outline = ((PdfPath)path).ToXPath();
-        Content.Draw(Stroked(((PdfPath)path).Reach(), stroke, ((PdfPath)path).LongestMiter(stroke.MiterLimit)), page => page.DrawPath(stroke, outline));
+        Content.Draw(Stroked(line, stroke, ((PdfPath)path).LongestMiter(stroke.MiterLimit)), page => page.DrawPath(stroke, outline));
     }
 
     public override void DrawPath(Brush brush, GraphicsPath path)
@@ -55,9 +55,11 @@ internal sealed partial class PdfCanvas
         context.ThrowIfStopped();
         if (TryMarkContentBox(brush))
             return;
+        if (((PdfPath)path).Reach() is not { } bounds)
+            return;
         var area = ((PdfPath)path).ToXPath();
         if (ToXBrush(brush) is { } fill)
-            Content.Draw(((PdfPath)path).Reach(), page => page.DrawPath(fill, area));
+            Content.Draw(bounds, page => page.DrawPath(fill, area));
         else
             FillWithPicture(brush, area, ((PdfPath)path).Bounds());
     }

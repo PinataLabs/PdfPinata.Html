@@ -45,8 +45,11 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
     public override void PushClip(GraphicsPath path)
     {
         _clipStack.Push(_clipStack.Peek());
-        var area = ((PdfPath)path).ToXPath();
-        Content.Push(page => page.IntersectClip(area), clip: ((PdfPath)path).Reach());
+        var (area, reach) = (((PdfPath)path).ToXPath(), ((PdfPath)path).Reach());
+        // PDFium takes a clip with no line in it for no clip, so it is made a clip that is off the page.
+        if (reach is null)
+            area.AddRectangle(-20000, -20000, 1, 1);
+        Content.Push(page => page.IntersectClip(area), clip: reach ?? new Rect(-20000, -20000, 1, 1));
     }
 
     public override void PushClipExclude(Rect rect)

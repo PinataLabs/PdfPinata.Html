@@ -67,7 +67,7 @@ public class FrameTests
 
     public static IEnumerable<(string Name, string? Type)> NoPages() =>
         from file in new[] { ("font.ttf", "font/ttf"), ("font", "application/octet-stream"), ("file.pdf", "application/pdf"), ("film.mp4", "video/mp4"), ("random", "application/zip"), ("cut.png", "image/png") }
-        from type in new[] { file.Item2, null, "text/html" }
+        from type in new[] { file.Item2, null, "text/html", "text/css" }
         select (file.Item1, type);
 
     [Test]

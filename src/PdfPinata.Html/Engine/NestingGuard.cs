@@ -35,6 +35,9 @@ internal sealed partial class NestingGuard
     private readonly HashSet<string> _documents = [];
     private int _deepestHtml, _deepestSvg, _uses, _references, _primitives, _embedded;
 
+    /// <summary>The pages of frames and the SVG images found inside what was checked. The engine reads most of them without asking its host.</summary>
+    public List<string> EmbeddedTexts { get; } = [];
+
     public bool HasFrames { get; private set; }
 
     /// <summary>
@@ -66,10 +69,15 @@ internal sealed partial class NestingGuard
     /// <exception cref="InvalidOperationException">The engine could run out of stack.</exception>
     public string CheckHtml(string html, Uri address)
     {
+        var (styleSheets, uses, references, primitives, texts) = (_styleSheets, _uses, _references, _primitives, EmbeddedTexts.Count);
         var page = Walk(html, [address], 0);
-        // Written and read again, a page can nest in another way than it did.
-        if (!ReferenceEquals(page, html))
-            Walk(page, [address], 0);
+        if (ReferenceEquals(page, html))
+            return html;
+
+        // Written and read again, a page can nest in another way than it did. What was taken out counts no more.
+        (_styleSheets, _uses, _references, _primitives) = (styleSheets, uses, references, primitives);
+        EmbeddedTexts.RemoveRange(texts, EmbeddedTexts.Count - texts);
+        Walk(page, [address], 0);
         return page;
     }
 
@@ -82,13 +90,16 @@ internal sealed partial class NestingGuard
 
     /// <returns>False where it is not XML that can be read.</returns>
     /// <exception cref="InvalidOperationException">The engine could run out of stack.</exception>
-    public bool CheckSvg(byte[] svg, int depth = 0)
+    public bool CheckSvg(byte[] svg) => CheckSvg(() => XmlReader.Create(new MemoryStream(svg), AsXDocumentReads), depth: 0);
+
+    // What XDocument.Load allows, which is how the engine reads an SVG image that it asks its host for.
+    private static XmlReaderSettings AsXDocumentReads => new() { DtdProcessing = DtdProcessing.Parse, MaxCharactersFromEntities = 10_000_000, XmlResolver = null };
+
+    private bool CheckSvg(Func<XmlReader> open, int depth)
     {
-        // What XDocument.Load allows, which is how the engine reads it.
-        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, MaxCharactersFromEntities = 10_000_000, XmlResolver = null };
         try
         {
-            using var reader = XmlReader.Create(new MemoryStream(svg), settings);
+            using var reader = open();
             while (reader.Read())
             {
                 if (reader.Depth > DeepestElement)
@@ -102,7 +113,7 @@ internal sealed partial class NestingGuard
                     if (!DataUri.TryDecode(reader.Value, out var type, out var content))
                         CheckValue(reader.Value);
                     else if (type.Contains("svg", StringComparison.OrdinalIgnoreCase) && depth < DeepestImage)
-                        CheckSvg(content, depth + 1);
+                        CheckEmbeddedSvg(content, depth + 1);
                 }
             }
             return true;
@@ -120,13 +131,13 @@ internal sealed partial class NestingGuard
     /// </summary>
     private string Walk(string html, Uri[] bases, int frameDepth)
     {
-        const string shadow = "shadowrootmode", noShadow = "data-pdfpinata-mode";
+        const string noShadow = "data-pdfpinata-";
         var (pages, addresses, documents, baseAddresses) = (new List<Attr>(), new List<Attr>(), new List<string>(), new List<string>());
         var replacements = new List<(Attr Attribute, string Value)>();
         var deepest = 0;
         // A closed shadow tree cannot be reached once it is made, so its template is kept as one.
         // The parser keeps a carriage return, and the first line of a pre element would then not survive being written.
-        var document = Document.ParseHtmlUnsafe(html.Replace("\r\n", "\n").Replace('\r', '\n').Replace(shadow, noShadow, StringComparison.OrdinalIgnoreCase));
+        var document = Document.ParseHtmlUnsafe(ShadowRootMode().Replace(html.Replace("\r\n", "\n").Replace('\r', '\n'), noShadow));
         var toWalk = new Stack<(Node Node, long Siblings, int Depth, int SvgDepth)>([(document, 0, 0, 0)]);
         while (toWalk.TryPop(out var at))
         {
@@ -159,8 +170,8 @@ internal sealed partial class NestingGuard
                         CheckValue(attribute.Value);
                     else if (element.LocalName != "img" && DataUri.TryDecode(attribute.Value, out var type, out var image) && type.Contains("svg", StringComparison.OrdinalIgnoreCase))
                     {
-                        CheckSvg(image);
-                        if (svgDepth > 0 && element.LocalName is "image" or "feImage" && SvgImage.WithoutReferences(attribute.Value) is var stripped && stripped != attribute.Value)
+                        CheckEmbeddedSvg(image, depth: 0);
+                        if (svgDepth > 0 && SvgImage.Loads(element.LocalName) && SvgImage.WithoutReferences(attribute.Value) is var stripped && stripped != attribute.Value)
                             replacements.Add((attribute, stripped));
                     }
                 }
@@ -213,16 +224,31 @@ internal sealed partial class NestingGuard
         {
             DocumentType { PublicId.Length: > 0 } kind => $"<!DOCTYPE {kind.Name} PUBLIC \"{kind.PublicId}\" \"{kind.SystemId}\">",
             DocumentType => "<!DOCTYPE html>",
-            Element root => root.OuterHtml.Replace(noShadow, shadow, StringComparison.Ordinal),
+            Element root => root.OuterHtml.Replace(noShadow, "", StringComparison.Ordinal),
             _ => "",
         }));
 
         // Null where the engine makes no frame of it, or nothing in it was replaced.
-        string? WalkFrame(string page, Uri[] own) =>
-            frameDepth < DeepestFrame && Walk(page, own, frameDepth + 1) is var changed && !ReferenceEquals(changed, page) ? changed : null;
+        string? WalkFrame(string page, Uri[] own)
+        {
+            if (frameDepth == DeepestFrame)
+                return null;
+            EmbeddedTexts.Add(page);
+            var changed = Walk(page, own, frameDepth + 1);
+            return ReferenceEquals(changed, page) ? null : changed;
+        }
     }
 
-    private static string WithoutFragment(Uri address) => address.AbsoluteUri.Split('#')[0];
+    // The engine reads a data: URI with all that follows a number sign in it, as a colour can.
+    private static string WithoutFragment(Uri address) => address.Scheme == "data" ? address.AbsoluteUri : address.AbsoluteUri.Split('#')[0];
+
+    /// <summary>Checks an SVG image in a <c>data:</c> URI of another drawing, which the engine reads as UTF-8 whatever its declaration says.</summary>
+    private void CheckEmbeddedSvg(byte[] svg, int depth)
+    {
+        var text = Encoding.UTF8.GetString(svg);
+        EmbeddedTexts.Add(text);
+        CheckSvg(() => XmlReader.Create(new StringReader(text), AsXDocumentReads), depth);
+    }
 
     private static Uri? Resolve(Uri start, string address)
     {
@@ -290,6 +316,9 @@ internal sealed partial class NestingGuard
 
     private static InvalidOperationException TooDeep() => new(
         "The HTML cannot be rendered. Its elements, or the brackets of its styles, are nested too deeply, or there are too many of them in one place to rule that out.");
+
+    [GeneratedRegex("(?=shadowrootmode)", RegexOptions.IgnoreCase)]
+    private static partial Regex ShadowRootMode();
 
     // The plus signs and slashes of a font or an image are not sums. Before the data comes a media
     // type and its parameters, and nothing that could hold a bracket.

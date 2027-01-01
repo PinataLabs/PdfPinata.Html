@@ -1,3 +1,4 @@
+using System.Numerics;
 using PeachDrawing.Core;
 
 namespace PdfPinata.Html.Engine;
@@ -17,18 +18,22 @@ internal sealed partial class PdfCanvas
 
     private static readonly PaintColor MarkStart = PaintColor.FromArgb(0, 1, 2, 3), MarkEnd = PaintColor.FromArgb(0, 3, 2, 1);
 
-    private Rect? _contentBox;
+    private ContentBox? _contentBox;
+
+    /// <summary>The box as the engine rounds it, and how far the content has to move from there.</summary>
+    private readonly record struct ContentBox(Rect Rounded, double MoveX, double MoveY);
 
     private bool TryMarkContentBox(Brush brush)
     {
         if (brush is not RadialGradientBrush { Stops: [var first, .., var last] } mark || first.PaintColor != MarkStart || last.PaintColor != MarkEnd)
             return false;
-        _contentBox = new Rect(mark.Center.X - mark.RadiusX, mark.Center.Y - mark.RadiusY, mark.RadiusX * 2, mark.RadiusY * 2);
+        var (x, y) = (mark.Center.X - mark.RadiusX, mark.Center.Y - mark.RadiusY);
+        _contentBox = new ContentBox(new Rect(Math.Floor(x), Math.Floor(y), mark.RadiusX * 2, mark.RadiusY * 2), x - Math.Floor(x), y - Math.Floor(y));
         return true;
     }
 
     /// <summary>The engine draws the content as the first image or the first clip to a rectangle after the mark.</summary>
-    private Rect? TakeContentBox()
+    private ContentBox? TakeContentBox()
     {
         var box = _contentBox;
         _contentBox = null;
@@ -36,18 +41,27 @@ internal sealed partial class PdfCanvas
     }
 
     private Rect InContentBox(Rect drawn) =>
-        TakeContentBox() is { } box && IsIn(Rounded(box), drawn)
-            ? new Rect(drawn.X + box.X - Math.Floor(box.X), drawn.Y + box.Y - Math.Floor(box.Y), drawn.Width, drawn.Height)
+        TakeContentBox() is { } box && IsIn(box.Rounded, drawn)
+            ? new Rect(drawn.X + box.MoveX, drawn.Y + box.MoveY, drawn.Width, drawn.Height)
             : drawn;
 
     /// <summary>The engine draws some content under a clip to its rounded box.</summary>
     private void MoveToContentBox(Rect clip)
     {
-        if (TakeContentBox() is { } box && IsIn(Rounded(box), clip) && IsIn(clip, Rounded(box)))
-            Graphics.TranslateTransform(box.X - clip.X, box.Y - clip.Y);
+        if (TakeContentBox() is { } box && IsIn(box.Rounded, clip) && IsIn(clip, box.Rounded))
+            Graphics.TranslateTransform(box.MoveX, box.MoveY);
     }
 
-    private static Rect Rounded(Rect box) => new(Math.Floor(box.X), Math.Floor(box.Y), box.Width, box.Height);
+    /// <summary>The engine draws an image that its EXIF data or image-orientation turns under a transform of its own. The box is then needed in the space of the image.</summary>
+    private static ContentBox? Turned(ContentBox? contentBox, Matrix3x2 matrix)
+    {
+        if (contentBox is not { } box || matrix is not ({ M12: 0, M21: 0 } or { M11: 0, M22: 0 }) || !Matrix3x2.Invert(matrix, out var inverse))
+            return null;
+        var (first, second) = (Vector2.Transform(new Vector2((float)box.Rounded.X, (float)box.Rounded.Y), inverse),
+            Vector2.Transform(new Vector2((float)box.Rounded.Right, (float)box.Rounded.Bottom), inverse));
+        var move = Vector2.TransformNormal(new Vector2((float)box.MoveX, (float)box.MoveY), inverse);
+        return new ContentBox(Rect.FromLTRB(Math.Min(first.X, second.X), Math.Min(first.Y, second.Y), Math.Max(first.X, second.X), Math.Max(first.Y, second.Y)), move.X, move.Y);
+    }
 
     private static bool IsIn(Rect outer, Rect inner)
     {

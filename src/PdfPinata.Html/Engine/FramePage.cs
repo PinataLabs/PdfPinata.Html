@@ -47,12 +47,14 @@ internal static class FramePage
         if (type is not null && (Starts("image/") || Starts("audio/") || Starts("video/") || Starts("font/")
             || (Starts("application/") && !new[] { "html", "xml", "json", "javascript", "octet-stream" }.Any(part => type.Contains(part, StringComparison.OrdinalIgnoreCase)))))
             return false;
-        return !text.StartsWith("%PDF-", StringComparison.Ordinal)
-            && !text.AsSpan(0, Math.Min(text.Length, SniffedLength)).ContainsAny(Binary)
-            && text.Count(Binary.Contains) <= text.Length / 100;
+        return !IsBinary(text);
 
         bool Starts(string with) => type.StartsWith(with, StringComparison.OrdinalIgnoreCase);
     }
+
+    public static bool IsBinary(string text) => text.StartsWith("%PDF-", StringComparison.Ordinal)
+        || text.AsSpan(0, Math.Min(text.Length, SniffedLength)).ContainsAny(Binary)
+        || text.Count(Binary.Contains) > text.Length / 100;
 
     // The bytes that no text has, as the MIME Sniffing Standard lists them.
     private static readonly System.Buffers.SearchValues<char> Binary = System.Buffers.SearchValues.Create(

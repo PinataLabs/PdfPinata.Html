@@ -28,6 +28,7 @@ public class SvgImageTests
         ["content"] = $"<style>p::before {{ content: url('{Drawing}') }}</style><p>x",
         ["image in an inline SVG"] = Inline($"<image href='{Drawing}' width='50' height='100'/>"),
         ["image in an inline SVG that carries it"] = Inline($"<image href='{Carried}' width='50' height='100'/>"),
+        ["colour profile in an inline SVG that carries it"] = Inline($"<color-profile name='p' href='{Carried}'/><image href='{Carried}' width='50' height='100'/>"),
         ["the same by xlink, with character references"] = Inline($"<image xlink:href='{Carried.Replace(":", "&colon;").Replace("a", "&#97;")}' width='50' height='100'/>"),
         ["the same in a page that carries its frames"] = Framed(Framed(Inline($"<image href='{Carried}' width='50' height='100'/>"))),
         ["the same in a frame by data: URI"] = $"<iframe height=300 src='{Data("text/html", Inline($"<image href='{Carried}' width='50' height='100'/>"))}'></iframe>",
@@ -85,6 +86,29 @@ public class SvgImageTests
         page.BoundsOf(Red).Should().BeNull();
     }
 
+    /// <summary>The engine reads a data: URI with what follows a number sign in it.</summary>
+    [Test]
+    public async Task A_drawing_is_not_a_document_because_another_one_starts_as_it_does()
+    {
+        const string start = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='50' height='50'><rect width='50' height='50' fill='#";
+
+        var (asked, _, _) = await RenderAsync($"<object data=\"{start}00f'/></svg>\"></object><img src=\"{start}0f0'/><image href='{Picture}' width='9' height='9'/></svg>\">", "");
+
+        asked.Should().BeEmpty();
+    }
+
+    /// <summary>Its style sheet takes more than half of the brackets that a call may have.</summary>
+    [Test]
+    public async Task A_page_that_is_written_anew_is_not_counted_twice()
+    {
+        var css = $"<style>p {{ --a: {string.Concat(Enumerable.Repeat("()", 25_000))} }}</style>";
+
+        var (asked, _, page) = await RenderAsync(css + Inline($"<image href='{Carried}' width='50' height='100'/>"), "");
+
+        asked.Should().BeEmpty();
+        page.BoundsOf(Blue).Should().NotBeNull();
+    }
+
     [Test]
     [Arguments("<feImage href='picture.png'/>")]
     [Arguments("<color-profile href='picture.png' name='p'/>")]
@@ -126,7 +150,7 @@ public class SvgImageTests
     {
         const string rest = """
             <title>t</title><style>td > p { color: #0000ff } [data-mode] { font-weight: bold }</style>
-            <table style="font-size: 20pt"><tr><td>a &amp; b &lt; c<td><p data-mode=x>cell</table><font size=5>font</font>
+            <table style="font-size: 20pt"><tr><td>a &amp; b &lt; c<td><p data-mode=x>cell</table><font size=5>font ShadowRootMode</font>
             <div><template shadowrootmode="closed"><style>b { color: #ff0000 }</style><b>shadow</b><slot></slot></template>light</div><pre>
 
             a  b</pre><textarea>

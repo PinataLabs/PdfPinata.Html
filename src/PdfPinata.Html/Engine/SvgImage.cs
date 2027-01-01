@@ -15,6 +15,9 @@ internal static class SvgImage
     // Deeper than this the engine loads nothing either.
     private const int Deepest = 8;
 
+    /// <summary>Whether the engine loads what an element of a drawing names.</summary>
+    public static bool Loads(string element) => element is "image" or "feImage" or "color-profile";
+
     /// <returns>The same array where there is nothing to take out.</returns>
     public static byte[] WithoutReferences(byte[] svg, bool isDocument) => Strip(XDocument.Load(new MemoryStream(svg), LoadOptions.PreserveWhitespace), isDocument, 0) ?? svg;
 
@@ -44,7 +47,7 @@ internal static class SvgImage
     {
         var changed = false;
         var references = from element in svg.Descendants()
-                         where element.Name.LocalName is "image" or "feImage" or "color-profile"
+                         where Loads(element.Name.LocalName)
                          from attribute in element.Attributes()
                          where attribute.Name.LocalName == "href"
                          select attribute;

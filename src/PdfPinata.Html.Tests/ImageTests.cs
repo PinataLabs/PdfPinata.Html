@@ -119,6 +119,26 @@ public class ImageTests
         ShouldBeNear(page.BoundsOf((0, 255, 0)), (507, 516, 807, 816));
     }
 
+    [Test]
+    [Arguments("width: 15pt; height: 30pt")]
+    [Arguments("width: 15pt; height: 30pt; image-orientation: 270deg")]
+    [Arguments("width: 15pt; height: 30pt; image-orientation: 90deg flip")]
+    [Arguments("width: 30pt; height: 15pt; image-orientation: 180deg")]
+    [Arguments("width: 15pt; height: 40pt; object-fit: contain; object-position: 0 0")]
+    [Arguments("width: 10pt; height: 20pt; border: 0.5pt solid #ff0; padding: 1.3pt")]
+    public async Task An_image_that_is_turned_is_in_its_own_box(string style)
+    {
+        var html = $"<div style='position: absolute; left: 10.7pt; top: 11.6pt'><img src='{{0}}' style='display: block; {style}'></div>";
+
+        var turned = await RenderFineAsync(string.Format(html, TurnedPng));
+
+        var (red, blue) = (turned.BoundsOf((255, 0, 0))!.Value, turned.BoundsOf((0, 0, 255))!.Value);
+        var edge = style.Contains("border") ? 18 : 0;
+        var (width, height) = style.Contains("width: 30pt") ? (300, 150) : style.Contains("width: 10pt") ? (100, 200) : (150, 300);
+        ShouldBeNear((Math.Min(red.Left, blue.Left), Math.Min(red.Top, blue.Top), Math.Max(red.Right, blue.Right), Math.Max(red.Bottom, blue.Bottom)),
+            (507 + edge, 516 + edge, 507 + edge + width, 516 + edge + height));
+    }
+
     private static string Filled(string html) => html.Replace("{red}", RedPng).Replace("{green}", GreenPng).Replace("{svg}", RedSvg.Replace("#", html.Contains("svg+xml") ? "%23" : "#"));
 
     private static async Task<PageImage> RenderFineAsync(string html) =>

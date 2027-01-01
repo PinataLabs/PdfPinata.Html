@@ -34,6 +34,12 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     private long _pixels;
     private long _picturePixels;
 
+    /// <summary>Is given the text of each style sheet, SVG image and frame that is loaded, and whether it is a style sheet. Of what is inside them, see <see cref="EmbeddedTexts"/>.</summary>
+    public Action<string, bool>? TextLoaded { get; set; }
+
+    /// <summary>The pages of frames and the SVG images inside the HTML and what was loaded, until they are read.</summary>
+    public List<string> EmbeddedTexts => nesting.EmbeddedTexts;
+
     public Uri BaseAddress => rules.BaseAddress ?? NoBase;
 
     /// <summary>
@@ -123,7 +129,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         return null;
     }
 
-    /// <returns>Null where it is an SVG image that cannot be read.</returns>
+    /// <returns>Null where it is an SVG image that cannot be read, or a style sheet that is no text and that a frame could show.</returns>
     private RNetworkResponse? Response(Uri address, byte[] content, string? type)
     {
         var name = address.AbsoluteUri;
@@ -138,7 +144,13 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
             content = SvgImage.WithoutReferences(content, nesting.IsDocument(address));
         // A frame reads a style sheet in the same way as a link to it does.
         if (isStyleSheet && nesting.LoadsFrames)
+        {
+            if (FramePage.IsBinary(Text()))
+                return null;
             nesting.CheckHtml(Text(), address);
+        }
+        if (isStyleSheet || isSvg)
+            TextLoaded?.Invoke(Text(), isStyleSheet);
 
         var hash = HashOf(content);
         if (!_addressesByHash.TryGetValue(hash, out var addresses))
@@ -160,7 +172,12 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
             return Checked(FramePage.Empty);
         }
 
-        byte[] Checked(string html) => Encoding.UTF8.GetBytes(nesting.CheckHtml(html, address));
+        byte[] Checked(string html)
+        {
+            var checkedHtml = nesting.CheckHtml(html, address);
+            TextLoaded?.Invoke(checkedHtml, false);
+            return Encoding.UTF8.GetBytes(checkedHtml);
+        }
 
         bool Is(string part) => type?.Contains(part, StringComparison.OrdinalIgnoreCase) == true;
 

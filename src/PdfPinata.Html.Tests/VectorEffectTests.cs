@@ -207,6 +207,39 @@ public class VectorEffectTests
         page.At(90, 65).ShouldBeNear((0, 0, 255), "the nearest side is no distance from the middle, so all of the box is beyond the circle");
     }
 
+    /// <summary>PDFium reads a gradient at 256 places, so colours that change fast near the end had not ended where it read them last.</summary>
+    [Test]
+    [Arguments(Readers.Pdfium, "#f00 99%, #00f 100%")]
+    [Arguments(Readers.Ghostscript, "#f00 99%, #00f 100%")]
+    [Arguments(Readers.Pdfium, "#f00 99%, #00f 101%")]
+    [Arguments(Readers.Ghostscript, "#f00 99%, #00f 101%")]
+    [Arguments(Readers.Pdfium, "#f00, #f00 250%, #00f 250%")]
+    [Arguments(Readers.Ghostscript, "#f00, #f00 250%, #00f 250%")]
+    [Arguments(Readers.Pdfium, "#f00 99.8%, #00f 99.9%")]
+    [Arguments(Readers.Ghostscript, "#f00 99.8%, #00f 99.9%")]
+    public async Task A_radial_gradient_is_its_last_colour_beyond_its_last_stop(string reader, string stops)
+    {
+        var page = await PageOfShapesAsync(reader, Box($"background: radial-gradient(circle 10pt, {stops})"));
+
+        page.At(90, 65).Should().Be((255, 0, 0), "the first colour goes on almost to the last stop");
+        page.At(120, 65).Should().Be((0, 0, 255), "this is beyond the last stop");
+    }
+
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task A_linear_gradient_of_an_SVG_that_ends_where_it_starts_is_its_last_colour(string reader)
+    {
+        var page = await PageOfShapesAsync(reader, Box("", """
+            <svg width="100pt" height="50pt" viewBox="0 0 100 50" style="display: block">
+            <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="20" y2="20"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient>
+            <rect width="40" height="50" fill="url(#g)"/><path d="M60 25 H100" stroke="url(#g)" stroke-width="20"/></svg>
+            """));
+
+        page.At(60, 65).Should().Be((0, 0, 255), "SVG paints the last colour");
+        page.At(120, 65).Should().Be((0, 0, 255), "and does so for a line too");
+    }
+
     [Test]
     [Arguments(Readers.Pdfium, """<feFlood flood-color="#0ff" result="b"/><feBlend in="SourceGraphic" in2="b" mode="multiply"/>""", "0,255,0", "0,255,0", "0,255,255")]
     [Arguments(Readers.Ghostscript, """<feFlood flood-color="#0ff" result="b"/><feBlend in="SourceGraphic" in2="b" mode="multiply"/>""", "0,255,0", "0,255,0", "0,255,255")]

@@ -36,7 +36,7 @@ internal sealed class PdfRenderContext : RenderContext
 
     // The engine gives a user style sheet the same origin as the document's own rules. A layer that
     // comes before theirs gives way to all of them.
-    public const string UserStyleSheet = $"@layer pdfpinata-html {{ html {{ font-family: '{UnnamedFamily}' }} }} @page {{ font-family: '{UnnamedFamily}' }}";
+    public const string UserStyleSheet = $"@layer pdfpinata-html {{ html {{ font-family: '{UnnamedFamily}' }} {PdfCanvas.ContentBoxRule} }} @page {{ font-family: '{UnnamedFamily}' }}";
 
     private static readonly Lazy<FrozenSet<string>> InstalledFamilies =
         new(() => FontSet.InstalledFamilyNames.ToFrozenSet(StringComparer.OrdinalIgnoreCase));

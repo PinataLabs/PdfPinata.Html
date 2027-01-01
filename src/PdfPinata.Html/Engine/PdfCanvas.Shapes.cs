@@ -27,6 +27,8 @@ internal sealed partial class PdfCanvas
     public override void DrawRectangle(Brush brush, double x, double y, double width, double height)
     {
         context.ThrowIfStopped();
+        if (TryMarkContentBox(brush))
+            return;
         if (ToXBrush(brush) is { } fill)
         {
             graphics.DrawRectangle(fill, x, y, width, height);
@@ -46,6 +48,8 @@ internal sealed partial class PdfCanvas
     public override void DrawPath(Brush brush, GraphicsPath path)
     {
         context.ThrowIfStopped();
+        if (TryMarkContentBox(brush))
+            return;
         var area = ((PdfPath)path).ToXPath();
         if (ToXBrush(brush) is { } fill)
             graphics.DrawPath(fill, area);
@@ -87,12 +91,13 @@ internal sealed partial class PdfCanvas
         }
     }
 
-    public override void DrawImage(Image image, Rect destRect) => Place(image, destRect);
+    public override void DrawImage(Image image, Rect destRect) => Place(image, InContentBox(destRect));
 
     public override void DrawImage(Image image, Rect destRect, Rect srcRect)
     {
         if (!(srcRect.Width > 0) || !(srcRect.Height > 0))
             return;
+        destRect = InContentBox(destRect);
         var (scaleX, scaleY) = (destRect.Width / srcRect.Width, destRect.Height / srcRect.Height);
         graphics.Save();
         graphics.IntersectClip(ToXRect(destRect));
@@ -102,6 +107,7 @@ internal sealed partial class PdfCanvas
 
     private void Place(Image image, Rect destRect)
     {
+        _contentBox = null;
         context.CountPlacing();
         switch (image)
         {
@@ -121,6 +127,8 @@ internal sealed partial class PdfCanvas
     private static XBrush? ToXBrush(Brush brush) => brush switch
     {
         SolidBrush solid => new XSolidBrush(ToXColor(solid.PaintColor)),
+        // SVG paints the last colour where the gradient ends at the point it starts from.
+        LinearGradientBrush { Spread: not GradientSpread.Repeat, Stops: [.., var last] } none when none.Start == none.End => new XSolidBrush(ToXColor(last.PaintColor)),
         LinearGradientBrush { Stops.Count: > 0 } linear => ToXBrush(linear),
         RadialGradientBrush { Stops.Count: > 0, RadiusX: > 0, RadiusY: > 0 } radial => ToXBrush(radial),
         // CSS gives a shape of no size a very small one instead, which leaves the last colour everywhere but at the middle.
@@ -150,6 +158,11 @@ internal sealed partial class PdfCanvas
         var focus = new XPoint(radial.Focus.X, radial.Center.Y + (radial.Focus.Y - radial.Center.Y) / squash);
         var toEllipse = new XMatrix(1, 0, 0, squash, 0, radial.Center.Y * (1 - squash));
         var line = radial.Spread == GradientSpread.Repeat ? MovedPastStart(radial.Stops) : radial.Stops;
+        // PDFium reads the colours at 256 places and takes the last of them, short of the end, for all that lies beyond the circle.
+        const double ShareWhereTheLastPlaceIsStillAMixture = 1.0 / 16, PastTheLastPlace = 129.0 / 128;
+        if (radial.Spread != GradientSpread.Repeat && line is [.., var before, var last] && Math.Max(last.Position, 1) is var end
+            && end - before.Position < end * ShareWhereTheLastPlaceIsStillAMixture)
+            line = [.. line, last with { Position = end * PastTheLastPlace }];
         // A circle has no radius below none, so the gradient starts at the start of its line.
         var (_, to, stops) = ToXStops(line, earliest: 0);
         var outer = new XPoint(focus.X + (radial.Center.X - focus.X) * to, focus.Y + (radial.Center.Y - focus.Y) * to);

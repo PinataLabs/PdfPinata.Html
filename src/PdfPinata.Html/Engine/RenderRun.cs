@@ -125,8 +125,21 @@ internal sealed class RenderRun
                 return;
             _leftAt = TimeProvider.System.GetTimestamp();
             LeftBehindRuns.Add(this);
-            // Nobody waits for it any more. Only Windows heeds this.
-            thread.Priority = ThreadPriority.Lowest;
+        }
+        _ = LowerPriorityAsync(thread);
+    }
+
+    /// <summary>
+    /// Gives way to other work, which only Windows heeds. Not before the thread had its time to stop: on busy
+    /// processors it would otherwise get no turn to do so, and the call would count as one that does not stop.
+    /// </summary>
+    private async Task LowerPriorityAsync(Thread thread)
+    {
+        await Task.Delay(TimeToStop).ConfigureAwait(false);
+        lock (LeftBehindRuns)
+        {
+            if (!_isDone)
+                thread.Priority = ThreadPriority.Lowest;
         }
     }
 

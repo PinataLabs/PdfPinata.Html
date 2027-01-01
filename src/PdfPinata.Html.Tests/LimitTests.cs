@@ -85,6 +85,22 @@ public class LimitTests
         }
     }
 
+    /// <summary>On busy processors a thread of low priority would not get to the end of ordinary HTML in time, and its call would count as one that does not stop.</summary>
+    [Test]
+    public async Task Work_has_a_lower_priority_only_once_it_does_not_stop()
+    {
+        using var work = new WorkThatDoesNotStop();
+
+        await ShouldPassAsync(nameof(HtmlRenderOptions.TimeLimit), _ => work.Options(TimeSpan.FromSeconds(3)), WorkThatDoesNotStop.Html, new PdfDocument());
+
+        var thread = await work.Started.WaitAsync(Soon);
+        thread.Priority.Should().Be(ThreadPriority.Normal);
+        for (var started = Stopwatch.GetTimestamp(); thread.Priority == ThreadPriority.Normal && Stopwatch.GetElapsedTime(started) < Soon; await Task.Delay(100))
+        {
+        }
+        thread.Priority.Should().Be(ThreadPriority.Lowest);
+    }
+
     /// <summary>Is laid out at once. Each box is then drawn as a picture of a whole page, which takes many seconds together.</summary>
     [Test]
     public async Task A_call_that_passes_the_time_limit_while_it_draws_does_not_reach_the_document()
@@ -338,17 +354,18 @@ public class LimitTests
     {
         public const string Html = "<img src='https://example.com/a.png'>";
 
-        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<Thread> _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _end = new();
 
-        public Task Started => _started.Task;
+        /// <summary>The thread of the call, once it works.</summary>
+        public Task<Thread> Started => _started.Task;
 
         public HtmlRenderOptions Options(TimeSpan timeLimit) => new()
         {
             Fonts = { Renderers.Fonts[0] }, TimeLimit = timeLimit,
             ResourceLoader = (_, _) =>
             {
-                _started.TrySetResult();
+                _started.TrySetResult(Thread.CurrentThread);
                 _end.Task.Wait();
                 return ValueTask.FromResult(HtmlResource.Missing);
             },

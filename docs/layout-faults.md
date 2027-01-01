@@ -59,8 +59,13 @@ The package cannot correct these four. The engine writes the repeats out before 
 
 ## Faults and gaps of the package
 
-Each has an issue, which says more.
+Where one has an issue, it says more.
 
 - Text that you copy or extract follows the order in which the page is painted. So a table or a list can come before the text around it ([issue 10](https://github.com/PinataLabs/PdfPinata.Html/issues/10)).
-- The glyphs of a colour font are not drawn, and nothing says so ([issue 22](https://github.com/PinataLabs/PdfPinata.Html/issues/22)).
+- A `text-shadow` with no blur is written as text, so the words under it can be copied twice. Give the shadow a blur, such as `2pt`, to avoid it.
+- The `text-shadow` of a colour glyph, such as an emoji, has the colours of the glyph and not the colour of the shadow.
+- With `background-clip: text`, the background fills the whole box if a word of the text has no outline, as the emoji of Noto Color Emoji have none. To avoid it, put the emoji outside that element.
+- An emoji made of several joined ones, such as a family, can copy with its parts in another order.
+- On Linux, and probably on macOS, Chrome's PDF viewer (PDFium) leaves most emoji out of the text that you copy or search. They are written in the PDF as the standard says, and other readers, and Chrome on Windows, find them.
+- In right-to-left text, Chrome's PDF viewer copies an emoji, and any other character outside the basic multilingual plane, as two broken characters.
 - The limits do not stop all that hostile HTML can do ([issue 19](https://github.com/PinataLabs/PdfPinata.Html/issues/19)). See [Limits](guide.md#limits).

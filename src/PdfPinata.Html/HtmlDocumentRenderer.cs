@@ -179,12 +179,13 @@ public sealed class HtmlDocumentRenderer
         }
         run.TakeDocument(rehearsed);
         await DrawPagesAsync(layout, context, resources, document).ConfigureAwait(false);
-        return new HtmlRenderResult(layout.Pages.Count, context.MissingFamilies, context.UnreadableFamilies, resources.Refused, resources.Missing);
+        return new HtmlRenderResult(layout.Pages.Count, context.MissingFamilies, context.UnreadableFamilies, context.ColourGlyphs.Undrawn, resources.Refused, resources.Missing);
     }
 
     private static async Task DrawPagesAsync(HtmlDocument layout, PdfRenderContext context, DocumentResources resources, PdfDocument document)
     {
         resources.StartDrawing();
+        context.ColourGlyphs.StartDrawing();
         var added = new List<PdfPage>();
         try
         {

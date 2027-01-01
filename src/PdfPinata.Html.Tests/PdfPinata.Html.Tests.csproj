@@ -45,6 +45,7 @@
     <None Include="..\PdfPinata.Html.BrowserComparison\Cases\*.html" LinkBase="Cases" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\external\PdfPinata\src\PdfPinata.Test\Assets\Fonts\*.ttf;..\..\external\PdfPinata\src\PdfPinata.Test\Assets\Fonts\*.otf"
           Link="Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="ColourFonts\*.ttf" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\README.md;..\..\THIRD-PARTY-NOTICES.md;..\Examples\Invoice\Program.cs" LinkBase="Published" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -60,6 +60,14 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         _failure?.Throw();
     }
 
+    /// <summary>Keeps what ends the call, for where the engine goes on whatever it is thrown.</summary>
+    /// <returns>The same exception, to throw.</returns>
+    public Exception Failed(Exception e)
+    {
+        _failure = ExceptionDispatchInfo.Capture(e);
+        return e;
+    }
+
     public async ValueTask<RNetworkResponse?> LoadAsync(Uri address)
     {
         ThrowIfFailed();
@@ -82,6 +90,24 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         stream.CopyTo(copy);
         var file = copy.ToArray();
         var hash = HashOf(file);
+        var image = TryDecodeImage(file, hash);
+        if (image is null)
+        {
+            foreach (var address in _addressesByHash.GetValueOrDefault(hash, ["an image in an SVG drawing"]))
+                Note(_missing, address);
+        }
+        return image ?? throw new InvalidOperationException("The data is not an image that can be decoded.");
+    }
+
+    /// <returns>The image, or null where the file is not one that can be decoded.</returns>
+    public PdfImage? TryDecodeImage(byte[] file)
+    {
+        ThrowIfFailed();
+        return TryDecodeImage(file, HashOf(file));
+    }
+
+    private PdfImage? TryDecodeImage(byte[] file, string hash)
+    {
         if (!_imageByHash.TryGetValue(hash, out var image))
         {
             try
@@ -94,12 +120,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
                 throw;
             }
         }
-        if (image is null)
-        {
-            foreach (var address in _addressesByHash.GetValueOrDefault(hash, ["an image in an SVG drawing"]))
-                Note(_missing, address);
-        }
-        return image ?? throw new InvalidOperationException("The data is not an image that can be decoded.");
+        return image;
     }
 
     private RNetworkResponse? FromData(Uri address)

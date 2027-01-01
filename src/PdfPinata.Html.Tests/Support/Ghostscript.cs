@@ -4,7 +4,7 @@ using System.Text;
 
 namespace PdfPinata.Html.Tests.Support;
 
-internal static class Ghostscript
+internal static partial class Ghostscript
 {
     private static readonly string Program = OperatingSystem.IsWindows() ? "gswin64c" : "gs";
 

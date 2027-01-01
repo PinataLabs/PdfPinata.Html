@@ -29,11 +29,44 @@ A document looks the same on every machine, because the renderer uses only the f
 - SVG text does not take the font of the HTML around it. Name one for it, as in `svg { font-family: 'My Font' }`.
 - A page header or footer cannot take its font from `var()`. If this changes its font, `result.MissingFontFamilies` lists the `var()` too, as in `var(--brand)`. Write the family itself in the `@page` rule.
 - `result.MissingFontFamilies` can hold a name too many in two cases. One is an `@page` rule with a `var()` that no page uses. The other is the default font of the platform, such as Segoe UI on Windows, if only an unused rule names it and the HTML has a frame, a container query or an SVG image.
-- `result.UnreadableFontFamilies` lists the families of the `@font-face` rules whose font could not be read, because the file is damaged or in a format that the renderer does not read. The text is then set in another font. A rule is not listed if another of its sources could be read.
+- `result.UnreadableFontFamilies` lists the families of the `@font-face` rules whose font could not be read, because the file is damaged, is in a format that the renderer does not read, or has colour glyphs that are too much to draw. The text is then set in another font. A rule is not listed if another of its sources could be read.
 - To find out why a font was not used, look at the lists in this order. A font file that your loader refused or did not have is in `result.RefusedResources` or `result.MissingResources`, by its address. A file that came and could not be read is in `result.UnreadableFontFamilies`. In both cases the family is in `result.MissingFontFamilies` too, if text asks for it and it has no other font. A family that is only in `result.MissingFontFamilies` has no font in the options, nor in an `@font-face` rule with a font that the renderer can use.
+- `result.FontsWithUndrawnGlyphs` is about fonts that were used. It lists the [colour fonts](#colour-fonts-and-emoji) that had nothing to draw for some character, so that its place on the page is empty.
 - A character that no font has is drawn as the missing-glyph box of the font. Formulas in MathML need a math font.
 - To use the fonts of the machine too, set `HtmlRenderOptions.UseSystemFonts`. The default family is then the one of the platform, and `local()` in `@font-face` finds installed fonts. Not every installed font can be embedded, and the call fails if it cannot embed one.
 - With no font at all, the call fails and the message says what to do. This is so even if the HTML has no text.
+
+## Colour fonts and emoji
+
+The renderer draws the glyphs of a colour font in their colours, and their characters can be selected, searched and copied. Chrome on Linux, and probably on macOS, [leaves most emoji out](layout-faults.md#faults-and-gaps-of-the-package) of what it copies. Give it the font, as any other: it has no emoji font of its own. Name it after the font of the text, as in `font-family: 'Liberation Sans', 'Noto Color Emoji'`. A character that both fonts have, such as a digit or ©, then comes from the first.
+
+These are drawn:
+
+- Layers of outlines in the colours of a palette (`COLR` version 0 with `CPAL`), as in Segoe UI Emoji. `font-palette` and `@font-palette-values` choose the palette and change its colours.
+- Gradients, transforms and composition (`COLR` version 1). Two paints are only approximated: the composition `plus`, and a repeating radial gradient whose two circles do not share a centre.
+- Pictures (`sbix`, and `CBDT`, as in Noto Color Emoji).
+- SVG drawings in the font.
+
+These are drawn in the colour of the text instead, if the glyph has an outline:
+
+- `COLR` in a font whose outlines are CFF, as many OTF files are.
+- An SVG drawing that has a `<text>` or `<marker>` element or another SVG drawing in it, and an SVG drawing or a picture that cannot be read.
+- A glyph that is too much to draw. See the end of this section.
+
+If a font has nothing to draw for a character, the place of the character stays empty. Then `result.FontsWithUndrawnGlyphs` has the full name of the font.
+
+What else to know:
+
+- A colour glyph is not made bold or italic where the font has no such face.
+- A glyph is as opaque as the colour of its text, as in a browser, so `color: transparent` hides it.
+- A `text-shadow` of a colour glyph has the colours of the glyph. In a browser it has the colour of the shadow.
+- With `background-clip: text`, an emoji that has no outline makes the background fill the whole box. Put the emoji outside that element.
+- The font itself is not embedded for the glyphs that are drawn, only a small stand-in that carries their characters. Each different colour glyph adds what it takes to draw it: a few kilobytes for a picture or for a glyph of Noto Color Emoji, and about 60 kB for one of Segoe UI Emoji, which has many gradients. So a page with 175 different emoji of Segoe UI Emoji makes a file of 10 MB. A glyph that is used again at the same size and in the same colour adds very little.
+- To make a file with many such glyphs smaller, set `document.Options.CrossReferenceFormat = PdfCrossReferenceFormat.Stream` before you save it. The 10 MB become 3.6 MB. A reader needs PDF 1.5 for it, which is from 2003.
+- A font can ask for more than there is time or memory to draw, so each glyph is counted first. No emoji font that we tried comes near what is allowed.
+  - A font of an `@font-face` rule with such a glyph, or with a picture of more than a million pixels, is not used. `result.UnreadableFontFamilies` lists its family.
+  - An SVG drawing that is too much, in any font, is drawn in the colour of the text. So is a glyph of the fonts in the options and of the machine, but only on the page itself: pictures of effects, such as a blurred shadow, are not checked for them. Give the renderer only fonts that you trust.
+  - If the colour glyphs of a call are too much together, the call ends with an `InvalidOperationException`. There is no option for this limit, and so it is no `HtmlRenderLimitException`. Every glyph of Segoe UI Emoji in three sizes passes it.
 
 ## Images, style sheets and fonts that the HTML refers to
 

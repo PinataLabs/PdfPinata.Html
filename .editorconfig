@@ -56,3 +56,12 @@ dotnet_naming_style.underscore_camel_case.required_prefix = _
 dotnet_naming_style.underscore_camel_case.capitalization = camel_case
 
 dotnet_naming_style.pascal_case.capitalization = pascal_case
+
+# The library has to work trimmed, as native code and in a browser. What the compiler can tell of that
+# is an error here: a call that trimming breaks, one that native code breaks, one that needs the file
+# of an assembly, and one that a browser has no part of.
+[src/PdfPinata.Html/**.cs]
+dotnet_analyzer_diagnostic.category-Trimming.severity = error
+dotnet_analyzer_diagnostic.category-AOT.severity = error
+dotnet_analyzer_diagnostic.category-SingleFile.severity = error
+dotnet_diagnostic.CA1416.severity = error

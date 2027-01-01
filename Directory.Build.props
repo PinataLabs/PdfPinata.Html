@@ -18,6 +18,16 @@
       this line and running the comparisons again, never by a restore.
     -->
     <PeachEngineVersion>[0.10.2]</PeachEngineVersion>
+
+    <!--
+      The one PdfPinata version: the package that a release depends on, with no brackets. Empty until
+      there is a package with the API this library draws through. docs/releasing.md says how to choose
+      it, and .github/scripts/check-pdfpinata.sh refuses one that does not fit the submodule.
+
+      A build takes PdfPinata from the submodule and does not read this, unless UsePdfPinataPackage is
+      true. The release workflow sets that as an environment variable.
+    -->
+    <PdfPinataVersion></PdfPinataVersion>
   </PropertyGroup>
 
 </Project>

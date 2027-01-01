@@ -4,11 +4,57 @@
     <!-- The engine ships a build for each of these and for nothing older. -->
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Turns HTML and CSS into pages of a PdfPinata document, with no browser.</Description>
-    <!-- Not packed until PdfPinata is a package reference: a package cannot depend on a project in a submodule. -->
-    <IsPackable>false</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
+
+  <PropertyGroup>
+    <Description>Turns HTML and CSS into pages of a PdfPinata document, with no browser. For documents you write, such as invoices, reports and statements. A preview: the README lists what it does not do yet.</Description>
+    <Authors>PinataLabs</Authors>
+    <Copyright>Copyright (c) 2026 PdfPinata</Copyright>
+    <PackageTags>html;css;pdf;html-to-pdf;invoice;report;print</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/PinataLabs/PdfPinata.Html</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <RepositoryUrl>https://github.com/PinataLabs/PdfPinata.Html</RepositoryUrl>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' != ''">true</ContinuousIntegrationBuild>
+    <!-- As in PdfPinata: v0.1.0 makes 0.1.0, and a commit with no tag is a pre-release of the next version. -->
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <MinVerMinimumMajorMinor>0.1</MinVerMinimumMajorMinor>
+  </PropertyGroup>
+
+  <!-- Only a release reads a version from git: the checkout of an ordinary CI build has no history. -->
+  <ItemGroup Condition="'$(UsePdfPinataPackage)' == 'true'">
+    <PackageReference Include="MinVer" Version="8.0.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md;..\..\LICENSE.md;..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+    <None Include="..\..\external\PdfPinata\assets\icon-128.png" Pack="true" PackagePath="icon.png" Visible="false" />
+    <None Include="..\..\notices\PeachImage\*" Pack="true" PackagePath="notices\PeachImage" Visible="false" />
+  </ItemGroup>
+
+  <!--
+    The engine's notices, from the packages that this build uses, so they are always of its version.
+    The paths of packages are known only to the build of one framework, so one of the two adds them.
+  -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddEngineNotices</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <Target Name="AddEngineNotices">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(PkgPeachBrackets)\LICENSE;$(PkgPeachBrackets)\THIRD-PARTY-LICENSES.md;$(PkgPeachBrackets)\FTL.TXT" PackagePath="notices\PeachBrackets" />
+      <TfmSpecificPackageFile Include="$(PkgPeachDrawing)\THIRD-PARTY-LICENSES.md" PackagePath="notices\PeachDrawing" />
+      <TfmSpecificPackageFile Include="$(PkgPeachDrawing_Core)\THIRD-PARTY-LICENSES.md" PackagePath="notices\PeachDrawing.Core" />
+      <TfmSpecificPackageFile Include="$(PkgPeachDrawing_Svg)\THIRD-PARTY-LICENSES.md" PackagePath="notices\PeachDrawing.Svg" />
+      <TfmSpecificPackageFile Include="$(PkgPeachDrawing_Text)\THIRD-PARTY-LICENSES.md;$(PkgPeachDrawing_Text)\FTL.TXT" PackagePath="notices\PeachDrawing.Text" />
+      <TfmSpecificPackageFile Include="$(PkgPeachDrawing_Text_Data)\THIRD-PARTY-LICENSES.md" PackagePath="notices\PeachDrawing.Text.Data" />
+    </ItemGroup>
+  </Target>
 
   <!-- Has the compiler report a call to what .NET does not have in a browser, such as starting a thread. -->
   <ItemGroup>
@@ -16,22 +62,41 @@
   </ItemGroup>
 
   <!--
-    Where PdfPinata comes from, and the only place that says so. The newest package, 0.7.0, is older
-    than the API this library draws through, so it is built from the submodule, which is pinned to
-    one commit. When a package has that API, replace this with a PackageReference and remove the
-    submodule.
+    Where PdfPinata comes from, and the only place that says so. Development and CI build the
+    submodule, which is pinned to one commit. A release is built, tested and packed against a
+    package, because a package cannot depend on a project in a submodule.
   -->
-  <ItemGroup>
+  <ItemGroup Condition="'$(UsePdfPinataPackage)' != 'true'">
     <ProjectReference Include="..\..\external\PdfPinata\src\PdfPinata\PdfPinata.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="'$(UsePdfPinataPackage)' == 'true'">
+    <PackageReference Include="PdfPinata" Version="[$(PdfPinataVersion)]" />
+  </ItemGroup>
 
+  <Target Name="RequirePdfPinataVersion" BeforeTargets="CollectPackageReferences;Build"
+          Condition="'$(UsePdfPinataPackage)' == 'true' and '$(PdfPinataVersion)' == ''">
+    <Error Code="PPHTML001" Text="PdfPinataVersion is not set, so there is no PdfPinata package to build against. Set it in Directory.Build.props. docs/releasing.md says how to choose it." />
+  </Target>
+
+  <Target Name="RequirePdfPinataPackage" BeforeTargets="Pack;GenerateNuspec" Condition="'$(UsePdfPinataPackage)' != 'true'">
+    <Error Code="PPHTML002" Text="This build takes PdfPinata from the submodule, and a package cannot depend on that. Pack with -p:UsePdfPinataPackage=true. docs/releasing.md has the steps." />
+  </Target>
+
+  <!--
+    The engine is the library's own affair, so a program that references the package cannot compile
+    against it. NuGet still restores it for the program to run with. This adds "compile" to the three
+    that are private by default. A project here that uses the engine too has to reference it itself.
+  -->
+  <PropertyGroup>
+    <EnginePrivateAssets>compile;contentfiles;analyzers;build</EnginePrivateAssets>
+  </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="PeachBrackets" Version="$(PeachEngineVersion)" />
-    <PackageReference Include="PeachDrawing" Version="$(PeachEngineVersion)" />
-    <PackageReference Include="PeachDrawing.Core" Version="$(PeachEngineVersion)" />
-    <PackageReference Include="PeachDrawing.Svg" Version="$(PeachEngineVersion)" />
-    <PackageReference Include="PeachDrawing.Text" Version="$(PeachEngineVersion)" />
-    <PackageReference Include="PeachDrawing.Text.Data" Version="$(PeachEngineVersion)" />
+    <PackageReference Include="PeachBrackets" Version="$(PeachEngineVersion)" PrivateAssets="$(EnginePrivateAssets)" GeneratePathProperty="true" />
+    <PackageReference Include="PeachDrawing" Version="$(PeachEngineVersion)" PrivateAssets="$(EnginePrivateAssets)" GeneratePathProperty="true" />
+    <PackageReference Include="PeachDrawing.Core" Version="$(PeachEngineVersion)" PrivateAssets="$(EnginePrivateAssets)" GeneratePathProperty="true" />
+    <PackageReference Include="PeachDrawing.Svg" Version="$(PeachEngineVersion)" PrivateAssets="$(EnginePrivateAssets)" GeneratePathProperty="true" />
+    <PackageReference Include="PeachDrawing.Text" Version="$(PeachEngineVersion)" PrivateAssets="$(EnginePrivateAssets)" GeneratePathProperty="true" />
+    <PackageReference Include="PeachDrawing.Text.Data" Version="$(PeachEngineVersion)" PrivateAssets="$(EnginePrivateAssets)" GeneratePathProperty="true" />
   </ItemGroup>
 
 </Project>

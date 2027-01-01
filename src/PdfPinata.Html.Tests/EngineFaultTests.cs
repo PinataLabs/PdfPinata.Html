@@ -9,8 +9,8 @@ public class EngineFaultTests
     private const int Dpi = 72;
     private const int BottomOfTheLineAbove = 34;
     private const int PixelsInAPointOfAFinePage = 4;
-    private const string TheFaultIsGone = "this engine no longer has the fault, so take the fault and its advice out of docs/browser-comparison.md, out of README.md if it is there, and out of this test";
-    private const string TheAdviceFails = "README.md or docs/browser-comparison.md gives this as the way round the fault";
+    private const string TheFaultIsGone = "this engine no longer has the fault, so take the fault and its advice out of docs/browser-comparison.md, out of docs/layout-faults.md if it is there, and out of this test";
+    private const string TheAdviceFails = "docs/layout-faults.md or docs/browser-comparison.md gives this as the way round the fault";
 
     [Test]
     public async Task A_box_in_a_flex_row_stays_below_the_line_above_it_and_one_with_vertical_align_middle_does_not()

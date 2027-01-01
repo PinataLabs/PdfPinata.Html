@@ -4,13 +4,20 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - '**/*.md'
+    # The tests read these two: the README shows a program that they run.
+    paths:
+      - '**'
+      - '!**/*.md'
+      - README.md
+      - THIRD-PARTY-NOTICES.md
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - '**/*.md'
+    paths:
+      - '**'
+      - '!**/*.md'
+      - README.md
+      - THIRD-PARTY-NOTICES.md
   workflow_dispatch:
 
 # Nothing here writes anything, so the job's token can only read the code. Naming one permission

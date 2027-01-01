@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\PdfPinata.Html\PdfPinata.Html.csproj" />
+    <ProjectReference Include="..\Examples\Invoice\Invoice.csproj" />
     <!-- Started as a program. Without TargetFramework, both legs and the solution share its one build. -->
     <ProjectReference Include="..\PdfPinata.Html.Wpt\PdfPinata.Html.Wpt.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="TargetFramework" />
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
@@ -44,6 +45,7 @@
     <None Include="..\PdfPinata.Html.BrowserComparison\Cases\*.html" LinkBase="Cases" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\external\PdfPinata\src\PdfPinata.Test\Assets\Fonts\*.ttf;..\..\external\PdfPinata\src\PdfPinata.Test\Assets\Fonts\*.otf"
           Link="Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\README.md;..\..\THIRD-PARTY-NOTICES.md;..\Examples\Invoice\Program.cs" LinkBase="Published" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

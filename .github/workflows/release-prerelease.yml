@@ -1,0 +1,145 @@
+name: Pre-release
+
+# Publishes the current commit as a pre-release of PdfPinata.Html. No tag and no GitHub Release is
+# made: MinVer gives a commit with no release tag the next version and a pre-release suffix, such as
+# 0.1.0-alpha.12, so each new commit is a new version. docs/releasing.md has the steps.
+on:
+  workflow_dispatch:
+    inputs:
+      prerelease-label:
+        description: 'Pre-release label (alpha, beta, rc)'
+        required: true
+        default: 'alpha'
+        type: choice
+        options:
+          - alpha
+          - beta
+          - rc
+      dry-run:
+        description: 'Dry run (build, test, pack and check - skip NuGet publish)'
+        required: false
+        default: true
+        type: boolean
+
+permissions: {}
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    env:
+      MinVerDefaultPreReleaseIdentifiers: ${{ inputs.prerelease-label }}
+      # Read as an MSBuild property by every dotnet command below, so what is tested is what is packed:
+      # a build with the PdfPinata package, and not with the submodule.
+      UsePdfPinataPackage: true
+
+    steps:
+      # A version counts commits, so a branch can have the version that main is going to have, and NuGet
+      # never takes a version twice.
+      - name: Publish from main only
+        if: ${{ inputs.dry-run == false && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error::Run this on main to publish. On $GITHUB_REF_NAME, only a dry run is possible."
+          exit 1
+
+      # The submodule gives the pinned commit, the icon, and the fonts of the tests.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+
+      - name: Check the PdfPinata package
+        run: bash .github/scripts/check-pdfpinata.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Install Ghostscript and the native toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ghostscript clang zlib1g-dev
+
+      - name: Build
+        run: dotnet build src/PdfPinata.Html.slnx --configuration Release
+
+      - name: Test
+        run: dotnet test --solution src/PdfPinata.Html.slnx --configuration Release --no-build --no-ansi
+
+      - name: Pack
+        run: dotnet pack src/PdfPinata.Html --configuration Release --no-build --output ./artifacts/package
+
+      - name: Verify the package, and refuse a stable version
+        run: bash .github/scripts/verify-package.sh ./artifacts/package
+
+      - name: Use the package in a new program
+        run: bash .github/scripts/try-package.sh ./artifacts/package
+
+      # CI does this with the submodule, and the package can be of a later commit. It comes after the
+      # pack, which takes what the build left.
+      - name: Publish a native program with the library, and check its PDF
+        run: |
+          dotnet publish src/SmokeTests/Console -p:Native=true -o artifacts/console
+          artifacts/console/Console artifacts/native.pdf
+          dotnet run --project src/SmokeTests/Check --configuration Release -- artifacts/native.pdf
+
+      - name: Publish the whole library as native code, for warnings
+        run: dotnet publish src/SmokeTests/Console -p:Native=true -p:Rooted=true --artifacts-path artifacts/rooted
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: prerelease-package
+          path: ./artifacts/package/*
+          if-no-files-found: error
+
+      - name: Dry run - skipped NuGet publish
+        if: ${{ inputs.dry-run }}
+        run: echo "Dry run enabled - the package was built and checked but not published to NuGet."
+
+  # A job of its own, so that no build and no test runs with the right to ask for a NuGet key.
+  publish:
+    needs: pack
+    if: ${{ inputs.dry-run == false }}
+    runs-on: ubuntu-latest
+    # A branch can change the check above. It cannot change the rule of this environment that only
+    # main deploys to it, nor the policy on nuget.org that asks for the environment.
+    environment: nuget
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download the package
+        uses: actions/download-artifact@v8
+        with:
+          name: prerelease-package
+          path: ./artifacts
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # Trusted publishing: NuGet exchanges this job's OIDC token for a short-lived API key. It needs a
+      # policy on nuget.org that names this repository, this workflow file and this environment.
+      - name: NuGet login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: nuget-login
+        with:
+          user: jafin
+
+      - name: Push to NuGet
+        run: dotnet nuget push "./artifacts/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+
+      - name: Push symbols to NuGet
+        run: dotnet nuget push "./artifacts/*.snupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}

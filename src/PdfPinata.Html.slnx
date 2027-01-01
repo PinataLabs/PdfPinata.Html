@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="Examples/Invoice/Invoice.csproj" />
   <Project Path="PdfPinata.Html/PdfPinata.Html.csproj" />
   <Project Path="PdfPinata.Html.BrowserComparison/PdfPinata.Html.BrowserComparison.csproj" />
   <Project Path="PdfPinata.Html.Tests/PdfPinata.Html.Tests.csproj" />

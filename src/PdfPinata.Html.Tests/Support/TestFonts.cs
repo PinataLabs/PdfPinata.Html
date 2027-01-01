@@ -107,8 +107,11 @@ internal static class TestFonts
 
     /// <summary>
     /// A face of Liberation Sans under a name no machine has a font of, so that a PDF that names it
-    /// took it from here.
+    /// took it from here, and so that it is not the default family of a Linux machine.
     /// </summary>
-    public static byte[] Own(string style) =>
-        Renamed(Renamed(Read($"LiberationSans-{style}.ttf"), "Liberation Sans", "Pinata Testfont"), "LiberationSans", "PinataTestfont");
+    public static byte[] Own(string style) => Own(style, "Pinata Testfont");
+
+    /// <summary>The same under another such name, of the same length.</summary>
+    public static byte[] Own(string style, string name) =>
+        Renamed(Renamed(Read($"LiberationSans-{style}.ttf"), "Liberation Sans", name), "LiberationSans", name.Replace(" ", ""));
 }

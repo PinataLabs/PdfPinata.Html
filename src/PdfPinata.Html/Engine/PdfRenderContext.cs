@@ -34,9 +34,15 @@ internal sealed class PdfRenderContext : RenderContext
     // that names it goes on to its next family.
     private const string PlatformDefaultStandIn = "pdfpinata-html-platform-default";
 
+    // Stands before the name of each other family that the HTML may name. The engine asks its host for
+    // no missing family of SVG text or of a page margin box. Mapped to such a name, which is no family
+    // either, a missing family is asked for, and with no font for an answer the engine goes on to the next.
+    private const string NamedStandIn = "pdfpinata-html-named ";
+
     // The engine gives a user style sheet the same origin as the document's own rules. A layer that
-    // comes before theirs gives way to all of them.
-    public const string UserStyleSheet = $"@layer pdfpinata-html {{ html {{ font-family: '{UnnamedFamily}' }} {PdfCanvas.ContentBoxRule} }} @page {{ font-family: '{UnnamedFamily}' }}";
+    // comes before theirs gives way to all of them, but not to an attribute. SVG text takes no font
+    // from the HTML around it, but the default family of the platform, so the svg element has a rule too.
+    public const string UserStyleSheet = $"@layer pdfpinata-html {{ html, svg:not([font-family]):not(svg *) {{ font-family: '{UnnamedFamily}' }} {PdfCanvas.ContentBoxRule} }} @page {{ font-family: '{UnnamedFamily}' }}";
 
     private static readonly Lazy<FrozenSet<string>> InstalledFamilies =
         new(() => FontSet.InstalledFamilyNames.ToFrozenSet(StringComparer.OrdinalIgnoreCase));
@@ -53,17 +59,19 @@ internal sealed class PdfRenderContext : RenderContext
     private readonly List<string> _families = [];
     private readonly List<string> _missing = [];
     private readonly List<WebFace> _unreadable = [];
-    private readonly string[][] _marginBoxFamilies;
+    private readonly NamedFamilies _named = new();
+    private (string[] Families, string? Variable)[]? _marginBoxLists;
+    private bool? _platformDefaultMayHaveANext;
+    private int _questionsOfThePlatformDefault;
+    private bool _svgTextNamesThePlatformDefault;
+    private bool _marginBoxHasStandIn;
 
-    private readonly string _html;
     private readonly DocumentResources _resources;
 
     private PdfRenderContext(FontLibrary fonts, string html, DocumentResources resources)
     {
         _resources = resources;
         _fonts = fonts;
-        _html = html;
-        _marginBoxFamilies = MarginBoxFamilies.ListsIn(html).ToArray();
         AddFontFamily(new Family(UnnamedFamily));
         // Used only while the default family of the platform is not a family that is there.
         AddFontFamilyMapping(FontDefaults.DefaultFamily, PlatformDefaultStandIn);
@@ -72,6 +80,8 @@ internal sealed class PdfRenderContext : RenderContext
             foreach (var family in InstalledFamilies.Value)
                 AddFontFamily(new Family(family));
         }
+        ReadText(html, isStyleSheet: false);
+        resources.TextLoaded = ReadText;
     }
 
     public static async ValueTask<PdfRenderContext> CreateAsync(FontLibrary fonts, string html, DocumentResources resources)
@@ -85,11 +95,12 @@ internal sealed class PdfRenderContext : RenderContext
         return context;
     }
 
-    // The engine's own boxes name the default family of the platform, so it counts only where the HTML has it too.
-    public IReadOnlyList<string> MissingFamilies => _missing
-        .Where(family => !family.Equals(FontDefaults.DefaultFamily, StringComparison.OrdinalIgnoreCase)
-            || _html.Contains(family, StringComparison.OrdinalIgnoreCase))
-        .ToArray();
+    public IReadOnlyList<string> MissingFamilies => _missing.Where(family => !IsPlatformDefault(family) || TextNamesThePlatformDefault).ToArray();
+
+    // The engine's root box names the default family of the platform in every document, and is asked about once.
+    private bool TextNamesThePlatformDefault => _named.Name(FontDefaults.DefaultFamily)
+        && (_questionsOfThePlatformDefault > 1 || _svgTextNamesThePlatformDefault
+            || MarginBoxLists.Any(list => (_marginBoxHasStandIn || list.Variable is not null) && list.Families.Any(IsPlatformDefault)));
 
     public IReadOnlyList<string> UnreadableFamilies => _unreadable.Select(face => face.Family).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
@@ -103,10 +114,24 @@ internal sealed class PdfRenderContext : RenderContext
         _ = Fallback;
     }
 
-    public void NoteMarginBoxFamilies()
+    /// <summary>Notes that the text of a page margin box is drawn in the font for a missing default family of the platform.</summary>
+    public void NoteMarginBoxWithStandIn() => _marginBoxHasStandIn = true;
+
+    /// <summary>
+    /// Notes, once the style sheets are loaded, what <c>var()</c> stands for in the <c>@page</c> rules.
+    /// The engine reads it there as the name of a family, and so never asks for the families it stands for.
+    /// </summary>
+    public void NoteVariablesOfMarginBoxes()
     {
-        foreach (var family in _marginBoxFamilies.SelectMany(families => families))
-            Note(family);
+        foreach (var (families, variable) in MarginBoxLists)
+        {
+            if (variable is null)
+                continue;
+            foreach (var family in families)
+                Note(family);
+            if (families.FirstOrDefault(Has) is { } passedOver && !passedOver.Equals(Fallback, StringComparison.OrdinalIgnoreCase) && !_missing.Contains(variable))
+                _missing.Add(variable);
+        }
     }
 
     public override string GetCssMediaType(IEnumerable<string> mediaTypesAvailable) =>
@@ -171,18 +196,28 @@ internal sealed class PdfRenderContext : RenderContext
     }
 
     protected override Font CreateFontInt(string family, double size, PaintFontStyle style, double weight = 400, double stretch = 100,
-        double? obliqueSkewSinus = null, string? variations = null) =>
-        _typefaces.GetFont(NameInFontSet(Standing(family)), size, style, weight, stretch, obliqueSkewSinus, variations)!;
+        double? obliqueSkewSinus = null, string? variations = null)
+    {
+        if (IsNamedAndMissing(family))
+            return null!;
+        var font = _typefaces.GetFont(NameInFontSet(Standing(family)), size, style, weight, stretch, obliqueSkewSinus, variations)!;
+        return family == PlatformDefaultStandIn ? new StandInFont(font, () => PlatformDefaultMayHaveANext) : font;
+    }
 
     protected override Font CreateFontInt(FontFamily family, double size, PaintFontStyle style, double weight = 400, double stretch = 100,
         double? obliqueSkewSinus = null, string? variations = null) =>
         CreateFontInt(family.Name, size, style, weight, stretch, obliqueSkewSinus, variations);
 
     protected override Font? CreateFontForCodepointInt(string family, double size, PaintFontStyle style, double weight, double stretch,
-        double? obliqueSkewSinus, Rune codepoint, string? variations) =>
-        family != PlatformDefaultStandIn && Note(family)
+        double? obliqueSkewSinus, Rune codepoint, string? variations)
+    {
+        // Asked only for a family of the list of the text, and not for the one that is used where a whole list is missing.
+        if (family == PlatformDefaultStandIn)
+            _svgTextNamesThePlatformDefault = true;
+        return family != PlatformDefaultStandIn && !IsNamedAndMissing(family) && Note(family)
             ? _typefaces.GetFontForCodepoint(NameInFontSet(Standing(family)), size, style, codepoint, weight, stretch, obliqueSkewSinus, variations)
             : null;
+    }
 
     protected override Font? CreateSystemFallbackFontForCodepointInt(double size, PaintFontStyle style, double weight, double stretch,
         double? obliqueSkewSinus, Rune codepoint, EmojiPresentation presentation, string? variations) =>
@@ -197,6 +232,8 @@ internal sealed class PdfRenderContext : RenderContext
     protected override bool FamilyHasExplicitUnicodeRangesInt(string family)
     {
         ThrowIfStopped();
+        if (IsPlatformDefault(family))
+            _questionsOfThePlatformDefault++;
         return Note(family) && _typefaces.FamilyHasExplicitUnicodeRanges(NameInFontSet(Standing(family)));
     }
 
@@ -217,6 +254,29 @@ internal sealed class PdfRenderContext : RenderContext
             throw new InvalidOperationException($"The font '{typeface.FullName}' is not one that was given, and system fonts are off.");
 
         return _facesOfThisCall[typeface.ContentHash] = FaceOfTheMachine(typeface);
+    }
+
+    // The engine first asks for a font while it loads the document, so these cannot wait until all is loaded.
+    private (string[] Families, string? Variable)[] MarginBoxLists => _marginBoxLists ??= _named.MarginBoxLists().ToArray();
+
+    private static bool IsPlatformDefault(string family) => family.Equals(FontDefaults.DefaultFamily, StringComparison.OrdinalIgnoreCase);
+
+    private void ReadText(string text, bool isStyleSheet)
+    {
+        (_marginBoxLists, _platformDefaultMayHaveANext) = (null, null);
+        foreach (var name in _named.Read(text, isStyleSheet))
+        {
+            if (name.Length > 0 && !IsPlatformDefault(name) && !GenericFamilies.Contains(name))
+                AddFontFamilyMapping(name, NamedStandIn + name);
+        }
+    }
+
+    private bool IsNamedAndMissing(string family)
+    {
+        if (!family.StartsWith(NamedStandIn, StringComparison.Ordinal))
+            return false;
+        Note(family[NamedStandIn.Length..]);
+        return true;
     }
 
     private bool IsAdded(string family) => _families.Contains(family, StringComparer.OrdinalIgnoreCase);
@@ -248,19 +308,29 @@ internal sealed class PdfRenderContext : RenderContext
             "The HTML cannot be rendered. There is no font to set its text in. Add the bytes of a font file to the Fonts of the options, carry a font in an @font-face rule as a data: URI, or set UseSystemFonts where the machine has fonts.");
 
     /// <summary>
-    /// The family that follows the default family of the platform in the list of a page margin box. The
-    /// mapping of the default family, which the engine needs where a whole list is missing, also stops
-    /// it at that family in such a list, and the font of a header would depend on the platform.
+    /// The family that follows the default family of the platform in a list of a page margin box or of
+    /// SVG text. The mapping of the default family, which the engine needs where a whole list is
+    /// missing, also stops it at that family in such a list, and the font would depend on the platform.
+    /// The engine does not say for which list it asks, so where two go on to different families, the
+    /// first counts. For SVG text that matters only to the spaces: see <see cref="StandInFont"/>.
     /// </summary>
-    private string? AfterPlatformDefault => _marginBoxFamilies
-        .Select(families => families.SkipWhile(family => !family.Equals(FontDefaults.DefaultFamily, StringComparison.OrdinalIgnoreCase)).FirstOrDefault(Has))
-        .FirstOrDefault(family => family is not null);
+    private string? AfterPlatformDefault
+    {
+        get
+        {
+            var ofMarginBoxes = MarginBoxLists.Select(list => list.Families.SkipWhile(family => !IsPlatformDefault(family))).Where(families => families.Any()).ToArray();
+            var lists = ofMarginBoxes.Length > 0 ? ofMarginBoxes : _named.HasSvgText ? _named.ListsAfter(FontDefaults.DefaultFamily) : [];
+            return lists.Select(families => families.FirstOrDefault(Has)).FirstOrDefault(family => family is not null);
+        }
+    }
+
+    private bool PlatformDefaultMayHaveANext => _platformDefaultMayHaveANext ??= (_named.HasSvgText && _named.Name(FontDefaults.DefaultFamily)) || AfterPlatformDefault is not null;
 
     /// <summary>The family whose fonts are used when one of this name is asked for.</summary>
     private string Standing(string family)
     {
         var chosenTakesThePlaceOfThePlatformDefault = _fonts.FallbackFamily is not null && !IsAdded(family)
-            && family.Equals(FontDefaults.DefaultFamily, StringComparison.OrdinalIgnoreCase);
+            && IsPlatformDefault(family);
         if (family == PlatformDefaultStandIn)
             return AfterPlatformDefault ?? Fallback;
         return family == UnnamedFamily || chosenTakesThePlaceOfThePlatformDefault ? Fallback : family;

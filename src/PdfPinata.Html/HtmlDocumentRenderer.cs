@@ -159,7 +159,7 @@ public sealed class HtmlDocumentRenderer
         }).ConfigureAwait(false);
         resources.ThrowIfFailed();
         context.CheckFallback();
-        context.NoteMarginBoxFamilies();
+        context.NoteVariablesOfMarginBoxes();
 
         using (var measuring = PdfCanvas.ForMeasuring(context))
             await layout.LayoutAsync(measuring).ConfigureAwait(false);

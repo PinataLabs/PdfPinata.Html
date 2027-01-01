@@ -19,13 +19,12 @@ public sealed class HtmlRenderResult
     /// <summary>
     /// The font families the HTML named for its text and that were not there, each once. The text
     /// took the next family of its list, or <see cref="HtmlRenderOptions.FallbackFamily"/>. A
-    /// generic family such as <c>sans-serif</c> is not listed, and a family that only an SVG drawing names
-    /// may not be.
+    /// generic family such as <c>sans-serif</c> is not listed, nor is a family that no text asks for.
     /// </summary>
     /// <remarks>
-    /// For page headers and footers, the list is made from the <c>style</c> elements of the HTML. It
-    /// leaves out a family that only an imported or linked style sheet, or a <c>var()</c>, gives them,
-    /// and can hold one of an <c>@page</c> rule that no page uses.
+    /// A page header or footer cannot take its font from a <c>var()</c>. Where this changes its font,
+    /// the <c>var()</c> is listed too, as in <c>var(--brand)</c>. This and the families it stands for
+    /// can be listed for an <c>@page</c> rule that no page uses.
     /// </remarks>
     public IReadOnlyList<string> MissingFontFamilies { get; }
 

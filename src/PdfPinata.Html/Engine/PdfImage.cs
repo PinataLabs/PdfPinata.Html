@@ -17,7 +17,15 @@ internal sealed class PdfImage(int width, int height, byte[] bgra) : Image
 
     public override bool Interpolate { get; set; } = true;
 
-    public XImage XImage => _image ??= XImage.FromImageSource(new Pixels(width, height, () => bgra));
+    public XImage XImage
+    {
+        get
+        {
+            _image ??= XImage.FromImageSource(new Pixels(width, height, () => bgra));
+            _image.Interpolate = Interpolate;
+            return _image;
+        }
+    }
 
     /// <summary>The engine draws an image from these when it paints one into a picture of an effect.</summary>
     public override PixelBuffer? GetPixels()

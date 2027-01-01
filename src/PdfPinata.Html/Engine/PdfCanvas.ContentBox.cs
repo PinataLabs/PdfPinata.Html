@@ -44,7 +44,7 @@ internal sealed partial class PdfCanvas
     private void MoveToContentBox(Rect clip)
     {
         if (TakeContentBox() is { } box && IsIn(Rounded(box), clip) && IsIn(clip, Rounded(box)))
-            graphics.TranslateTransform(box.X - clip.X, box.Y - clip.Y);
+            Graphics.TranslateTransform(box.X - clip.X, box.Y - clip.Y);
     }
 
     private static Rect Rounded(Rect box) => new(Math.Floor(box.X), Math.Floor(box.Y), box.Width, box.Height);

@@ -6120,7 +6120,7 @@
       "tests": 123,
       "engine": 67,
       "enginePrint": 64,
-      "shortfall": "Nine tests. Two pass where boxes are rounded to whole CSS pixels. In three, text that the page and its reference divide into different runs has different grey edges in a PDF. The engine's own print fails three, where 'all: initial' sets the text to 11 points. In display-contents-root-background an image of one pixel repeats over the page. That passes TotalImagePixelLimit, so the page is not rendered.",
+      "shortfall": "Eight tests. Two pass where boxes are rounded to whole CSS pixels. In three, text that the page and its reference divide into different runs has different grey edges in a PDF. The engine's own print fails three, where 'all: initial' sets the text to 11 points.",
       "passing": [
         "css/css-display/display-contents-alignment-001.html",
         "css/css-display/display-contents-alignment-002.html",
@@ -6137,6 +6137,7 @@
         "css/css-display/display-contents-oof-001.html",
         "css/css-display/display-contents-oof-002.html",
         "css/css-display/display-contents-replaced-content.html",
+        "css/css-display/display-contents-root-background.html",
         "css/css-display/display-contents-sharing-001.html",
         "css/css-display/display-contents-svg-tspan-baseline-shift.html",
         "css/css-display/display-contents-svg-tspan-text-fill.html",

@@ -73,6 +73,7 @@ What else to know:
 - While the pages go into your document, a call that passes `TimeLimit` or that you cancel ends when the engine next asks for text, a shape or an image.
 - To make this safe, each call works on its own thread and draws the pages twice, the first time on a document of its own. To draw them once, set `TimeLimit` to `Timeout.InfiniteTimeSpan` and give no cancellation token.
 - The thread of a call reserves 256 MB of address space for its stack. It uses memory only as deep as the HTML nests, which is about 2 MB for an ordinary document. A 32-bit process, or one with a limit on its address space, has room for few calls at once, and a call that cannot start its thread throws `OutOfMemoryException`.
+- A background that repeats more than 64 times is one pattern in the PDF, so a small image that fills a page makes a small file. It still counts towards `TotalImagePixelLimit`, because the engine and the reader step through its tiles: an A4 page filled with an image of one pixel counts as 255,000 pixels.
 - HTML or CSS that is nested too deeply gives an `InvalidOperationException`. It does not overflow the stack, whatever the stack size of your thread. The check is an estimate: it takes every bracket in the CSS of a call as one level more. So it also refuses very large CSS in which nothing nests deeply: six copies of the Bootstrap style sheet, 1.7 MB in all, render, and seven do not.
 - In a browser a call has no thread of its own, and the limits act differently. See the next section.
 

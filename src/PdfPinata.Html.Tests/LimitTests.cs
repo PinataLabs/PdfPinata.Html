@@ -196,17 +196,22 @@ public class LimitTests
         result.MissingResources.Should().BeEmpty();
     }
 
-    /// <summary>A tile of a third of a pixel fills the page a million times over.</summary>
+    /// <summary>
+    /// A tile of a third of a pixel fills the page four million times over, and a reader steps through
+    /// them all. The other backgrounds are few patterns, and a reader fills the page with each.
+    /// </summary>
     [Test]
     [Arguments("<div style='height: 40px; box-shadow: 0 0 9px red'></div>", 20)]
     [Arguments("<div style='height: 40px; filter: blur(2px)'>x</div>", 20)]
     [Arguments("<div style='height: 600px; background: linear-gradient(red, blue) 0 0 / .3px .3px'></div>", 1)]
+    [Arguments("<div style='height: 600px; background: url({0}) 0 0 / .3px .3px'></div>", 1)]
+    [Arguments("<div style='height: 600px; background: linear-gradient(red, blue) 0 0 / 9px 9px'></div>", 80)]
     public async Task Effects_that_are_together_larger_than_the_limit_are_refused(string effect, int times)
     {
         var document = new PdfDocument();
 
         await ShouldPassAsync(nameof(HtmlRenderOptions.TotalImagePixelLimit), options => With(options, totalPixels: 1_000_000),
-            string.Concat(Enumerable.Repeat(effect, times)), document);
+            string.Concat(Enumerable.Repeat(effect.Replace("{0}", RealPng(900)), times)), document);
         document.PageCount.Should().Be(0);
     }
 

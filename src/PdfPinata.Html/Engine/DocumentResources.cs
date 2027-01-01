@@ -22,6 +22,9 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     // As many bytes as PdfPinata was measured to take for one, at 4 bytes to a pixel.
     public const int PixelsForAPlacing = 256;
 
+    // A reader paints all that a pattern covers, and steps through its tiles, as the engine does.
+    public const int PixelsForAPattern = 1536, PatternPointsForAPixel = 16, PatternTilesForAPixel = 4;
+
     private readonly Dictionary<string, Task<HtmlResource>> _answers = [];
     private readonly Dictionary<string, List<string>> _addressesByHash = [];
     private readonly Dictionary<string, PdfImage?> _imageByHash = [];

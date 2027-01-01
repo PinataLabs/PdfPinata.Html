@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Each worker process takes one test at a time, so a heap for each core only costs memory. -->
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="bblanchon.PDFium.Linux" Version="162.0.8244" />
+    <PackageReference Include="bblanchon.PDFium.macOS" Version="162.0.8244" />
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="162.0.8244" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PdfPinata.Html\PdfPinata.Html.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\PdfPinata.Html.Tests\Support\PageImage.cs;..\PdfPinata.Html.Tests\Support\Pdfium.cs;..\PdfPinata.Html.BrowserComparison\Png.cs" Link="Support\%(Filename)%(Extension)" />
+    <None Include="..\..\external\PdfPinata\src\PdfPinata.Test\Assets\Fonts\LiberationSans-*.ttf"
+          Link="Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

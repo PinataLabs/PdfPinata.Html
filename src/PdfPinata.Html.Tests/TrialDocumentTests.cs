@@ -9,8 +9,9 @@ namespace PdfPinata.Html.Tests;
 /// The limits are what the trial measured (PinataLabs/PdfPinata#700): the share of a page's pixels
 /// that differ visibly, on the worst page, at 108 dpi.
 /// <para>
-/// The long invoice differs from the trial's file in one thing. Its page header and footer name
-/// Liberation Sans, where the trial's named no font and were drawn with a font of the machine.
+/// The long invoice draws differently from the trial's file in one thing. Its page header and footer
+/// name Liberation Sans, where the trial's named no font and were drawn with a font of the machine.
+/// Both files also have a fallback font and a role on the totals table, which change no pixel.
 /// </para>
 /// </summary>
 public class TrialDocumentTests

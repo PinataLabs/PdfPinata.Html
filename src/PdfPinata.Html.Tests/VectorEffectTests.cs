@@ -208,6 +208,21 @@ public class VectorEffectTests
     }
 
     [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task A_linear_gradient_of_an_SVG_that_ends_where_it_starts_is_its_last_colour(string reader)
+    {
+        var page = await PageOfShapesAsync(reader, Box("", """
+            <svg width="100pt" height="50pt" viewBox="0 0 100 50" style="display: block">
+            <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="20" y2="20"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#00f"/></linearGradient>
+            <rect width="40" height="50" fill="url(#g)"/><path d="M60 25 H100" stroke="url(#g)" stroke-width="20"/></svg>
+            """));
+
+        page.At(60, 65).Should().Be((0, 0, 255), "SVG paints the last colour");
+        page.At(120, 65).Should().Be((0, 0, 255), "and does so for a line too");
+    }
+
+    [Test]
     [Arguments(Readers.Pdfium, """<feFlood flood-color="#0ff" result="b"/><feBlend in="SourceGraphic" in2="b" mode="multiply"/>""", "0,255,0", "0,255,0", "0,255,255")]
     [Arguments(Readers.Ghostscript, """<feFlood flood-color="#0ff" result="b"/><feBlend in="SourceGraphic" in2="b" mode="multiply"/>""", "0,255,0", "0,255,0", "0,255,255")]
     [Arguments(Readers.Pdfium, """<feOffset dx="30" result="b"/><feComposite in="SourceGraphic" in2="b" operator="out"/>""", "255,255,0", "255,255,255", "255,255,255")]

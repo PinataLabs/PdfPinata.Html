@@ -126,6 +126,8 @@ internal sealed partial class PdfCanvas
     private static XBrush? ToXBrush(Brush brush) => brush switch
     {
         SolidBrush solid => new XSolidBrush(ToXColor(solid.PaintColor)),
+        // SVG paints the last colour where the gradient ends at the point it starts from.
+        LinearGradientBrush { Spread: not GradientSpread.Repeat, Stops: [.., var last] } none when none.Start == none.End => new XSolidBrush(ToXColor(last.PaintColor)),
         LinearGradientBrush { Stops.Count: > 0 } linear => ToXBrush(linear),
         RadialGradientBrush { Stops.Count: > 0, RadiusX: > 0, RadiusY: > 0 } radial => ToXBrush(radial),
         // CSS gives a shape of no size a very small one instead, which leaves the last colour everywhere but at the middle.

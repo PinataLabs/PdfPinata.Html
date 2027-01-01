@@ -53,7 +53,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
 
     public IReadOnlyList<string> Missing => _missing;
 
-    /// <summary>Throws what stopped the loading. The engine goes on without a frame, or an image in an SVG, whatever its loading threw.</summary>
+    /// <summary>Throws what ended the call. The engine goes on without a frame, or an image in an SVG, whatever its loading threw.</summary>
     public void ThrowIfFailed()
     {
         run.ThrowIfStopped();
@@ -157,7 +157,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
             _addressesByHash[hash] = addresses = [];
         if (!addresses.Contains(name))
             addresses.Add(name);
-        return new RNetworkResponse(isStyleSheet ? new MemoryStream(content, writable: false) : new ResourceStream(content, () => Noting(Page)),
+        return new RNetworkResponse(isStyleSheet ? new MemoryStream(content, writable: false) : new ResourceStream(content, () => NoteFailure(Page)),
             // It asks only about these two types, and fails on a type it cannot parse, so it is given no other.
             new Dictionary<string, string[]> { ["Content-Type"] = [isStyleSheet ? "text/css" : isSvg ? "image/svg+xml" : "application/octet-stream"] });
 
@@ -189,7 +189,8 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         }
     }
 
-    private T Noting<T>(Func<T> work)
+    /// <summary>Does some work, and keeps what it throws as what ended the call.</summary>
+    public T NoteFailure<T>(Func<T> work)
     {
         try
         {

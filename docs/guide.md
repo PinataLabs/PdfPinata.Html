@@ -15,7 +15,9 @@ How to render HTML, and what each option does. [The README](../README.md) has a 
 - An SVG `<pattern>` fill is not drawn yet, and `mix-blend-mode: plus-lighter` paints as normal. A mask does not hide a child that has an opacity or a filter of its own.
 - A link in the HTML is drawn as text, and is not yet a link in the PDF.
 - A variable font is drawn at its default weight and width. Add a font file for each weight the HTML uses.
+- HTML that cannot be rendered gives an `InvalidOperationException`, whose message says why. Where the layout engine fails on the HTML, the inner exception is that of the engine.
 - A call that fails or is cancelled leaves the document with the pages it had before.
+- A length or a transform that works out to infinity or to no number, as `calc(1px / 0)` does, does not end the call. An infinite one is taken as a very large one, and one that is no number as 0.
 
 ## Fonts
 
@@ -27,6 +29,7 @@ A document looks the same on every machine, because the renderer uses only the f
 - `result.MissingFontFamilies` lists the families that the HTML names for its text and that were not there. It includes those of SVG text and of page headers and footers, and it leaves out a family that no text asks for.
 - SVG text does not take the font of the HTML around it. Name one for it, as in `svg { font-family: 'My Font' }`.
 - A page header or footer cannot take its font from `var()`. If this changes its font, `result.MissingFontFamilies` lists the `var()` too, as in `var(--brand)`. Write the family itself in the `@page` rule.
+- A page header or footer cannot take its font size from `var()` either. Its text is then 11 points high. Write the size itself in the `@page` rule.
 - `result.MissingFontFamilies` can hold a name too many in two cases. One is an `@page` rule with a `var()` that no page uses. The other is the default font of the platform, such as Segoe UI on Windows, if only an unused rule names it and the HTML has a frame, a container query or an SVG image.
 - `result.UnreadableFontFamilies` lists the families of the `@font-face` rules whose font could not be read, because the file is damaged or in a format that the renderer does not read. The text is then set in another font. A rule is not listed if another of its sources could be read.
 - To find out why a font was not used, look at the lists in this order. A font file that your loader refused or did not have is in `result.RefusedResources` or `result.MissingResources`, by its address. A file that came and could not be read is in `result.UnreadableFontFamilies`. In both cases the family is in `result.MissingFontFamilies` too, if text asks for it and it has no other font. A family that is only in `result.MissingFontFamilies` has no font in the options, nor in an `@font-face` rule with a font that the renderer can use.

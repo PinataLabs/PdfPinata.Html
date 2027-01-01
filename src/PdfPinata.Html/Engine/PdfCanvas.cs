@@ -60,9 +60,13 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
     {
         _contentBox = Turned(_contentBox, matrix);
         Graphics.Save();
-        Graphics.MultiplyTransform(ToXMatrix(matrix));
         _outerTransforms.Push(_transform);
         _transform = matrix * _transform;
+        var added = ToXMatrix(matrix);
+        if (CanBeSeen(added * Graphics.Transform))
+            Graphics.MultiplyTransform(added);
+        else
+            Graphics.IntersectClip(default(XRect));
     }
 
     public override void PopTransform()
@@ -82,9 +86,5 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
 
     public override void Dispose() => Graphics.Dispose();
 
-    private static XRect ToXRect(Rect rect) => new(rect.X, rect.Y, Math.Max(rect.Width, 0), Math.Max(rect.Height, 0));
-
     private static XColor ToXColor(PaintColor color) => XColor.FromArgb(color.A, color.R, color.G, color.B);
-
-    private static XMatrix ToXMatrix(Matrix3x2 matrix) => new(matrix.M11, matrix.M12, matrix.M21, matrix.M22, matrix.M31, matrix.M32);
 }

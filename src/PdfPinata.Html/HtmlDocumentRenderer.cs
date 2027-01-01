@@ -101,8 +101,8 @@ public sealed class HtmlDocumentRenderer
     /// <exception cref="HtmlRenderLimitException">The HTML passed a limit of the options. The exception names it.</exception>
     /// <exception cref="InvalidOperationException">
     /// The HTML cannot be rendered. The message says why: for example, there is no font at all, which
-    /// fails even where the HTML has no text, some text needs a font of the machine that cannot be embedded, or the elements are nested
-    /// too deeply.
+    /// fails even where the HTML has no text, some text needs a font of the machine that cannot be embedded, the elements are nested
+    /// too deeply, or the layout engine fails on the HTML. The inner exception is then that of the engine.
     /// </exception>
     public async Task<HtmlRenderResult> RenderAsync(string html, PdfDocument document, CancellationToken cancellationToken = default)
     {
@@ -110,35 +110,31 @@ public sealed class HtmlDocumentRenderer
         ArgumentNullException.ThrowIfNull(document);
         cancellationToken.ThrowIfCancellationRequested();
 
-        try
-        {
-            var run = new RenderRun(_timeLimit, cancellationToken);
-            return await run.StartAsync(() => AddPagesAsync(html, document, run)).ConfigureAwait(false);
-        }
-        catch (HtmlRenderException e)
-        {
-            // The engine wraps what went wrong once for each box around it, in a type no caller should see.
-            Exception cause = e;
-            while (cause is HtmlRenderException { InnerException: { } inner })
-                cause = inner;
-            throw new InvalidOperationException($"The HTML cannot be rendered. {cause.Message}", cause);
-        }
+        var run = new RenderRun(_timeLimit, cancellationToken);
+        return await run.StartAsync(() => AddPagesAsync(html, document, run)).ConfigureAwait(false);
     }
 
     private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, RenderRun run)
     {
         var nesting = new NestingGuard();
         var resources = new DocumentResources(_resourceRules, nesting, run);
-        html = nesting.CheckHtml(html, resources.BaseAddress);
+        const string notRendered = "The HTML cannot be rendered.";
         try
         {
+            html = nesting.CheckHtml(html, resources.BaseAddress);
             return await AddPagesAsync(html, document, run, resources).ConfigureAwait(false);
         }
-        catch
+        catch (Exception e)
         {
             // What the engine made of it is not what went wrong.
             resources.ThrowIfFailed();
-            throw;
+            if (e is HtmlRenderLimitException || (e is InvalidOperationException && e.Message.StartsWith(notRendered, StringComparison.Ordinal)))
+                throw;
+            // HTML can make the engine fail with any exception. It wraps some once for each box around, in a type no caller should see.
+            var cause = e;
+            while (cause is HtmlRenderException { InnerException: { } inner })
+                cause = inner;
+            throw new InvalidOperationException($"{notRendered} {cause.Message}", cause);
         }
     }
 
@@ -191,11 +187,16 @@ public sealed class HtmlDocumentRenderer
             foreach (var laidOut in layout.Pages)
             {
                 resources.ThrowIfFailed();
-                var page = document.AddPage();
-                added.Add(page);
-                page.Width = XUnit.FromPoint(laidOut.WidthPoints);
-                page.Height = XUnit.FromPoint(laidOut.HeightPoints);
-                using var canvas = new PdfCanvas(context, document, XGraphics.FromPdfPage(page), laidOut.WidthPoints, laidOut.HeightPoints);
+                // The caller's document tells its caller of a new page, who can then throw anything.
+                var surface = resources.NoteFailure(() =>
+                {
+                    var page = document.AddPage();
+                    added.Add(page);
+                    page.Width = XUnit.FromPoint(laidOut.WidthPoints);
+                    page.Height = XUnit.FromPoint(laidOut.HeightPoints);
+                    return XGraphics.FromPdfPage(page);
+                });
+                using var canvas = new PdfCanvas(context, document, surface, laidOut.WidthPoints, laidOut.HeightPoints);
                 await layout.PaintPageAsync(laidOut.Index, canvas).ConfigureAwait(false);
             }
         }

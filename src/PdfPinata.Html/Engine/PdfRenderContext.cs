@@ -115,6 +115,8 @@ internal sealed class PdfRenderContext : RenderContext
         _ = Fallback;
     }
 
+    public bool MarginBoxSizeHasVariable => _named.MarginBoxSizeHasVariable;
+
     /// <summary>Notes that the text of a page margin box is drawn in the font for a missing default family of the platform.</summary>
     public void NoteMarginBoxWithStandIn() => _marginBoxHasStandIn = true;
 

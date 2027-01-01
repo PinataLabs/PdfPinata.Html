@@ -15,13 +15,13 @@ internal sealed partial class PdfCanvas
     public override void DrawLine(Pen pen, double x1, double y1, double x2, double y2)
     {
         if (ToXPen(pen) is { } stroke)
-            Graphics.DrawLine(stroke, x1, y1, x2, y2);
+            Graphics.DrawLine(stroke, ToXPoint(x1, y1), ToXPoint(x2, y2));
     }
 
     public override void DrawRectangle(Pen pen, double x, double y, double width, double height)
     {
         if (ToXPen(pen) is { } stroke)
-            Graphics.DrawRectangle(stroke, x, y, width, height);
+            Graphics.DrawRectangle(stroke, ToXRect(x, y, width, height));
     }
 
     public override void DrawRectangle(Brush brush, double x, double y, double width, double height)
@@ -31,11 +31,11 @@ internal sealed partial class PdfCanvas
             return;
         if (ToXBrush(brush) is { } fill)
         {
-            Graphics.DrawRectangle(fill, x, y, width, height);
+            Graphics.DrawRectangle(fill, ToXRect(x, y, width, height));
             return;
         }
         var area = new XGraphicsPath();
-        area.AddRectangle(x, y, width, height);
+        area.AddRectangle(ToXRect(x, y, width, height));
         FillWithPicture(brush, area, new Rect(x, y, width, height));
     }
 
@@ -61,7 +61,7 @@ internal sealed partial class PdfCanvas
     {
         if (points.Length == 0)
             return;
-        var corners = Array.ConvertAll(points, p => new XPoint(p.X, p.Y));
+        var corners = Array.ConvertAll(points, ToXPoint);
         if (ToXBrush(brush) is { } fill)
         {
             Graphics.DrawPolygon(fill, corners, XFillMode.Winding);
@@ -121,8 +121,8 @@ internal sealed partial class PdfCanvas
         {
             case PdfTile tile:
                 // A form is at least a point wide and high, and a tile can be smaller. So the tile's own size sets the scale.
-                Graphics.DrawImage(tile.Form, destRect.X, destRect.Y, tile.Form.PointWidth * destRect.Width / tile.Width,
-                    tile.Form.PointHeight * destRect.Height / tile.Height);
+                Graphics.DrawImage(tile.Form, ToXRect(destRect.X, destRect.Y, tile.Form.PointWidth * destRect.Width / tile.Width,
+                    tile.Form.PointHeight * destRect.Height / tile.Height));
                 break;
             case PdfImage decoded:
                 Graphics.DrawImage(decoded.XImage, ToXRect(destRect));
@@ -144,14 +144,14 @@ internal sealed partial class PdfCanvas
 
     private static XLinearGradientBrush ToXBrush(LinearGradientBrush linear)
     {
-        var (from, to, stops) = ToXStops(linear.Stops, earliest: double.NegativeInfinity);
+        var (from, to, stops) = ToXStops(WithNumbers(linear.Stops), earliest: double.NegativeInfinity);
         return new XLinearGradientBrush(Along(from), Along(to), stops)
         {
             ExtendLeft = true, ExtendRight = true, Repeat = linear.Spread == GradientSpread.Repeat,
         };
 
         XPoint Along(double line) =>
-            new(linear.Start.X + (linear.End.X - linear.Start.X) * line, linear.Start.Y + (linear.End.Y - linear.Start.Y) * line);
+            ToXPoint(linear.Start.X + (linear.End.X - linear.Start.X) * line, linear.Start.Y + (linear.End.Y - linear.Start.Y) * line);
     }
 
     /// <summary>
@@ -161,9 +161,9 @@ internal sealed partial class PdfCanvas
     private static XRadialGradientBrush ToXBrush(RadialGradientBrush radial)
     {
         var squash = radial.RadiusY / radial.RadiusX;
-        var focus = new XPoint(radial.Focus.X, radial.Center.Y + (radial.Focus.Y - radial.Center.Y) / squash);
-        var toEllipse = new XMatrix(1, 0, 0, squash, 0, radial.Center.Y * (1 - squash));
-        var line = radial.Spread == GradientSpread.Repeat ? MovedPastStart(radial.Stops) : radial.Stops;
+        var focus = ToXPoint(radial.Focus.X, radial.Center.Y + (radial.Focus.Y - radial.Center.Y) / squash);
+        var toEllipse = new XMatrix(1, 0, 0, Number(squash), 0, Number(radial.Center.Y * (1 - squash)));
+        var line = radial.Spread == GradientSpread.Repeat ? MovedPastStart(WithNumbers(radial.Stops)) : WithNumbers(radial.Stops);
         // PDFium reads the colours at 256 places and takes the last of them, short of the end, for all that lies beyond the circle.
         const double ShareWhereTheLastPlaceIsStillAMixture = 1.0 / 16, PastTheLastPlace = 129.0 / 128;
         if (radial.Spread != GradientSpread.Repeat && line is [.., var before, var last] && Math.Max(last.Position, 1) is var end
@@ -171,13 +171,15 @@ internal sealed partial class PdfCanvas
             line = [.. line, last with { Position = end * PastTheLastPlace }];
         // A circle has no radius below none, so the gradient starts at the start of its line.
         var (_, to, stops) = ToXStops(line, earliest: 0);
-        var outer = new XPoint(focus.X + (radial.Center.X - focus.X) * to, focus.Y + (radial.Center.Y - focus.Y) * to);
-        return new XRadialGradientBrush(focus, outer, radial.FocusRadius, radial.FocusRadius + (radial.RadiusX - radial.FocusRadius) * to, stops)
+        var outer = ToXPoint(focus.X + (radial.Center.X - focus.X) * to, focus.Y + (radial.Center.Y - focus.Y) * to);
+        return new XRadialGradientBrush(focus, outer, Number(radial.FocusRadius), Number(radial.FocusRadius + (radial.RadiusX - radial.FocusRadius) * to), stops)
         {
             ExtendLeft = true, ExtendRight = true, Repeat = radial.Spread == GradientSpread.Repeat,
             Transform = radial.Transform is { } own ? toEllipse * ToXMatrix(own) : toEllipse,
         };
     }
+
+    private static IReadOnlyList<GradientStop> WithNumbers(IReadOnlyList<GradientStop> stops) => [.. stops.Select(stop => stop with { Position = Number(stop.Position) })];
 
     /// <summary>
     /// A repeating gradient's stops, moved on by whole repeats until none lies before the start of the line. Stops
@@ -234,12 +236,13 @@ internal sealed partial class PdfCanvas
     {
         if (pen.Paint is null || ToXBrush(pen.Paint) is not { } stroke)
             return null;
-        var converted = new XPen(stroke, pen.Width)
+        var width = Number(pen.Width);
+        var converted = new XPen(stroke, width)
         {
             LineCap = pen.LineCap switch { LineCap.Round => XLineCap.Round, LineCap.Square => XLineCap.Square, _ => XLineCap.Flat },
             LineJoin = pen.LineJoin switch { LineJoin.Round => XLineJoin.Round, LineJoin.Bevel => XLineJoin.Bevel, _ => XLineJoin.Miter },
             // A pen that sets no miter limit has 0, which a PDF cannot hold. 10 is the limit a PDF page starts with.
-            MiterLimit = pen.MiterLimit >= 1 ? pen.MiterLimit : 10,
+            MiterLimit = pen.MiterLimit >= 1 ? Number(pen.MiterLimit) : 10,
             DashStyle = pen.DashStyle switch
             {
                 DashStyle.Dash => XDashStyle.Dash,
@@ -258,8 +261,8 @@ internal sealed partial class PdfCanvas
         }
         else if (pen is { DashStyle: DashStyle.Custom, Width: > 0, DashPattern.Length: > 0 })
         {
-            converted.DashPattern = Array.ConvertAll(WithDots(pen.DashPattern), length => length / pen.Width);
-            converted.DashOffset = pen.DashOffset / pen.Width;
+            converted.DashPattern = Array.ConvertAll(WithDots(Array.ConvertAll(pen.DashPattern, Number)), length => Number(length / width));
+            converted.DashOffset = Number(pen.DashOffset / width);
         }
         return converted;
     }

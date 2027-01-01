@@ -12,12 +12,13 @@ The workflow first runs `.github/scripts/check-pdfpinata.sh`, which stops the re
 - That version is not on NuGet.
 - That version was built from a commit that does not hold the commit the submodule is pinned to. The package says which commit it was built from.
 
-A package from a later commit than the pinned one passes, with a warning. PdfPinata's own workflow publishes the newest commit of a branch, which is often later. It is safe because the release builds with the package and runs all the tests with it. Move the submodule to the same commit soon after, so that development uses the same code.
+A package from a later commit than the pinned one passes, with a warning. PdfPinata's own workflow publishes the newest commit of a branch, which is often later. The history of a later commit holds the pinned one, and the release builds with the package, runs the tests of the solution with it, and publishes a native program with it. It does not test the package in a browser. CI does that, with the submodule only. So it is better to move the submodule to the same commit first.
 
 ## Once
 
-1. Sign in to nuget.org, select your user name, and select **Trusted Publishing**.
-2. Add a policy with these values:
+1. In [the settings of this repository](https://github.com/PinataLabs/PdfPinata.Html/settings/environments), add an environment named `nuget`. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`. Without this rule, a branch can change the workflow and publish.
+2. Sign in to nuget.org, select your user name, and select **Trusted Publishing**.
+3. Add a policy with these values:
 
    | Field | Value |
    | --- | --- |
@@ -25,7 +26,7 @@ A package from a later commit than the pinned one passes, with a warning. PdfPin
    | Repository Owner | `PinataLabs` |
    | Repository | `PdfPinata.Html` |
    | Workflow File | `release-prerelease.yml` |
-   | Environment | Leave it empty |
+   | Environment | `nuget` |
 
    If the form asks for scopes, allow new packages and new versions, for `PdfPinata.Html`. The policy of the PdfPinata repository does not cover this one.
 
@@ -42,7 +43,7 @@ Do this before the first release, and each time the submodule has moved to a com
 
 2. In the PdfPinata repository, run [its Pre-release workflow](https://github.com/PinataLabs/PdfPinata/actions/workflows/release-prerelease.yml) on `main`. **It publishes unless you select the dry run.** It publishes all the PdfPinata packages, with one version.
 3. Read the version in the step **Show package versions**. It looks like `0.7.1-alpha.16`.
-4. In this repository, set `PdfPinataVersion` in `Directory.Build.props` to that version, and merge the change to `main`.
+4. In this repository, set `PdfPinataVersion` in `Directory.Build.props` to that version. Before the first release, also take the paragraph that says the preview is not on NuGet yet out of the README, because the package holds the README. `verify-package.sh` stops the release if it is there. Merge the change to `main`.
 
 ## Each time
 

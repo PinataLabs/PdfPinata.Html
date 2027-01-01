@@ -47,7 +47,7 @@
   </PropertyGroup>
   <Target Name="AddEngineNotices">
     <ItemGroup>
-      <TfmSpecificPackageFile Include="$(PkgPeachBrackets)\LICENSE;$(PkgPeachBrackets)\THIRD-PARTY-LICENSES.md" PackagePath="notices\PeachBrackets" />
+      <TfmSpecificPackageFile Include="$(PkgPeachBrackets)\LICENSE;$(PkgPeachBrackets)\THIRD-PARTY-LICENSES.md;$(PkgPeachBrackets)\FTL.TXT" PackagePath="notices\PeachBrackets" />
       <TfmSpecificPackageFile Include="$(PkgPeachDrawing)\THIRD-PARTY-LICENSES.md" PackagePath="notices\PeachDrawing" />
       <TfmSpecificPackageFile Include="$(PkgPeachDrawing_Core)\THIRD-PARTY-LICENSES.md" PackagePath="notices\PeachDrawing.Core" />
       <TfmSpecificPackageFile Include="$(PkgPeachDrawing_Svg)\THIRD-PARTY-LICENSES.md" PackagePath="notices\PeachDrawing.Svg" />

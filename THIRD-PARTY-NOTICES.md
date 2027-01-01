@@ -8,7 +8,7 @@ If you give your program to others, its documentation has to say these two thing
 
 > This software is based in part on the work of the Independent JPEG Group.
 
-The first is for the code that PeachDrawing.Text takes from FreeType, and the second for PeachImage. Most of the other licences ask you to pass on their notices, so give the `notices` folder of this package with your program.
+The first is for the code that PeachDrawing.Text takes from FreeType, and the second for PeachImage. Most of the other licences ask you to pass on their notices, so give this file and the `notices` folder of this package with your program, and the notices files that [the other packages hold](https://github.com/PinataLabs/PdfPinata.Html/blob/main/THIRD-PARTY-NOTICES.md#where-the-notices-are).
 
 | Package | Version | Licence | What it is for |
 | --- | --- | --- | --- |
@@ -30,18 +30,19 @@ The first is for the code that PeachDrawing.Text takes from FreeType, and the se
 
 The code and the data that these packages take from others have licences of their own. The `notices` folder of the `PdfPinata.Html` package has a folder for each package of the engine:
 
-- `PeachBrackets` also has the BSD licence that the six PeachBrackets and PeachDrawing packages share. Its notices name HtmlRenderer, ExCSS and the entity names of the W3C.
+- `PeachBrackets` also has the BSD licence that the six PeachBrackets and PeachDrawing packages share. Its notices name HtmlRenderer, ExCSS, FreeType and the entity names of the W3C.
 - `PeachDrawing` names the noise function of the W3C.
 - `PeachDrawing.Core` names the barcode code of FreePDF, which continues PDFsharp.
 - `PeachDrawing.Svg` has no code of others, and its notice says so.
-- `PeachDrawing.Text` names PDFsharp, FreeType, HarfBuzz and fontTools. `FTL.TXT` is the FreeType licence.
+- `PeachDrawing.Text` names PDFsharp, FreeType, HarfBuzz and fontTools. `FTL.TXT`, here and in `PeachBrackets`, is the FreeType licence.
 - `PeachDrawing.Text.Data` has the Unicode licence, the licences of the Lao and Burmese word lists, and the licences of the hyphenation patterns of 73 languages. Those are MIT, the LaTeX Project Public License, BSD-style, or free to copy. None is GPL or LGPL.
 - `PeachImage` has the MIT licence of PeachImage, and its notices for libjpeg-turbo, libaom, Unicolour, libjxl, OpenJPEG and libwebp. The PeachImage package does not hold them. They are from [its repository](https://github.com/jhaygood86/PeachImage/tree/916addfbdc47cd900721f81d7ecbf578d9f4c60a), at the commit of version 0.8.1.
 
-PdfPinata, PinataLabs.Typography, PinataLabs.Typography.Unicode and System.IO.Hashing have a notices file in their own packages. MimeKit.Core and SharpZipLib have the MIT licence below, with these copyright lines:
+PdfPinata, PinataLabs.Typography, PinataLabs.Typography.Unicode and System.IO.Hashing have a notices file in their own packages. The two PinataLabs.Typography packages do not hold the text of [the Apache licence](https://www.apache.org/licenses/LICENSE-2.0.txt), which asks you to give a copy of it with your program. MimeKit.Core, SharpZipLib and System.IO.Hashing have the MIT licence below, with these copyright lines:
 
 - MimeKit.Core: Copyright (C) 2012-2026 .NET Foundation and Contributors
 - SharpZipLib: Copyright © 2000-2018 SharpZipLib Contributors
+- System.IO.Hashing: Copyright (c) .NET Foundation and Contributors
 
 ```
 Permission is hereby granted, free of charge, to any person obtaining a copy

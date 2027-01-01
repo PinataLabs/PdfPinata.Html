@@ -17,6 +17,8 @@ The plan is in [PdfPinata issue 698](https://github.com/PinataLabs/PdfPinata/iss
 dotnet add package PdfPinata.Html --prerelease
 ```
 
+**The preview is not on NuGet yet**, so this command finds nothing. Until it is, [build it from a clone](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/building.md).
+
 The package depends on one exact version of PdfPinata. If your project references PdfPinata too, use that version.
 
 ## Make an invoice
@@ -91,7 +93,7 @@ Encode every value that you put into HTML, as `WebUtility.HtmlEncode` does here.
 - **Links and outline.** A link is drawn as text and cannot be clicked. Headings make no bookmarks.
 - **Screen media.** `@media print` rules apply, and `@media screen` rules do not.
 - **JavaScript.** Scripts do not run.
-- **Arabic.** There is no support yet: a page can look right while its text does not copy or search correctly. Of the other right-to-left scripts, only a line of Hebrew is tested. In all right-to-left text, a table with `border-collapse: collapse` loses the lines under its rows.
+- **Arabic.** There is no support yet. A page can look right, but not all of its Arabic text copies or searches correctly. Of the other right-to-left scripts, only a line of Hebrew is tested. In all right-to-left text, a table with `border-collapse: collapse` loses the lines under its rows.
 
 Some CSS comes out wrong. [Known faults](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/layout-faults.md) lists the worst of it and how to avoid it, and [the comparison with a browser](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/browser-comparison.md) has all that ten documents showed.
 

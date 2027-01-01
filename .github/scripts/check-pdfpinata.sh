@@ -8,7 +8,7 @@
 #   folder  Where to look for PdfPinata.<version>.nupkg instead of on nuget.org.
 #
 # A later commit passes because PdfPinata's pre-release workflow publishes the head of a branch, and
-# because the release runs every test with the package itself. Later means that the history of the
+# because the release runs its tests with the package itself. Later means that the history of the
 # commit holds the pinned one, as GitHub's comparison of the two says. An older commit, or one from
 # another line, can lack what the library was written against, so it fails.
 
@@ -46,4 +46,4 @@ fi
 
 relation=$(gh api "repos/PinataLabs/PdfPinata/compare/$pinned...$commit" --jq .status) || fail "GitHub cannot compare $commit, which PdfPinata $version was built from, with the pinned $pinned."
 [[ "$relation" == ahead ]] || fail "PdfPinata $version was built from $commit, which does not hold the pinned $pinned ($relation). Publish one from a commit that does."
-echo "::warning::PdfPinata $version was built from $commit, which is later than the pinned $pinned. The tests of this release run with the package. Move the submodule to that commit too, so that development does the same."
+echo "::warning::PdfPinata $version was built from $commit, which is later than the pinned $pinned. This release can go on, because its tests run with the package. CI has not tested that commit in a browser. To have CI test it, move the submodule to that commit."

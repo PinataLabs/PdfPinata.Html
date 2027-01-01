@@ -41,6 +41,7 @@ lib/net10.0/PdfPinata.Html.dll
 lib/net10.0/PdfPinata.Html.xml
 lib/net11.0/PdfPinata.Html.dll
 lib/net11.0/PdfPinata.Html.xml
+notices/PeachBrackets/FTL.TXT
 notices/PeachBrackets/LICENSE
 notices/PeachBrackets/THIRD-PARTY-LICENSES.md
 notices/PeachDrawing.Core/THIRD-PARTY-LICENSES.md
@@ -73,6 +74,10 @@ for line in "<version>$version</version>" '<license type="expression">MIT</licen
   '<repository type="git" url="https://github.com/PinataLabs/PdfPinata.Html" ' " commit=\"$(git rev-parse HEAD)\" />"; do
   grep -qF "$line" <<<"$nuspec" || problem "The nuspec does not have $line"
 done
+
+if unzip -p "${packages[0]}" README.md | grep -q 'not on NuGet yet'; then
+  problem "The README says that the preview is not on NuGet yet. Take that paragraph out before you release."
+fi
 
 if [[ $status -ne 0 ]]; then
   echo "$nuspec" >&2

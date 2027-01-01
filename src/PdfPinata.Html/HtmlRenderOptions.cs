@@ -38,12 +38,13 @@ public sealed class HtmlRenderOptions
     /// The family of the text that names no font, or only fonts that are not there. It is one of
     /// <see cref="Fonts"/>, a family of an <c>@font-face</c> rule, or, with
     /// <see cref="UseSystemFonts"/>, an installed family. Where it is <see langword="null"/>, it is
-    /// the family of the first of <see cref="Fonts"/>, or, with <see cref="UseSystemFonts"/>, the
-    /// default family of the platform.
+    /// the family of the first of <see cref="Fonts"/>, or else of the first <c>@font-face</c> rule.
+    /// With <see cref="UseSystemFonts"/>, it is the default family of the platform, if that is there.
     /// </summary>
     /// <remarks>
     /// With <see cref="UseSystemFonts"/>, a family chosen here is also used where the HTML names the
-    /// default family of the platform, unless <see cref="Fonts"/> holds that family.
+    /// default family of the platform, unless <see cref="Fonts"/> or an <c>@font-face</c> rule
+    /// holds that family.
     /// </remarks>
     public string? FallbackFamily { get; init; }
 }

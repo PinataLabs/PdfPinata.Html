@@ -16,7 +16,7 @@ namespace PdfPinata.Html;
 /// </para>
 /// <para>
 /// The HTML can use what it carries in <c>data:</c> URIs. Nothing is read from a file or from the
-/// network. The fonts of the machine are read only where
+/// network. The fonts of the machine are used only where
 /// <see cref="HtmlRenderOptions.UseSystemFonts"/> asks for them.
 /// </para>
 /// </remarks>
@@ -29,8 +29,8 @@ public sealed class HtmlDocumentRenderer
     /// <summary>Makes a renderer.</summary>
     /// <param name="options">The page and fonts to render with, or <see langword="null"/> for the defaults.</param>
     /// <exception cref="ArgumentException">
-    /// The page size is not positive, a margin is negative, or a font is not a font file that can be
-    /// read. The message says which.
+    /// The page size is not positive, a margin is negative, the fallback family is blank, or a font
+    /// is not a font file that can be read. The message says which.
     /// </exception>
     public HtmlDocumentRenderer(HtmlRenderOptions? options = null)
     {

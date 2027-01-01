@@ -35,7 +35,7 @@ internal static class TestFonts
         font.AsSpan(0, headerLength).CopyTo(output);
         BinaryPrimitives.WriteUInt16BigEndian(output.AsSpan(4), (ushort)(tables + 2));
         var colrAt = font.Length + 2 * entryLength + padding;
-        // A table directory is in the order of its tags, and these two come before those in lower case.
+        // A table directory has to be in the order of its tags.
         var entries = font.AsSpan(headerLength, tables * entryLength).ToArray().Chunk(entryLength)
             .Select(entry =>
             {

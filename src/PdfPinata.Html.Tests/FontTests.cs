@@ -15,7 +15,6 @@ public class FontTests
     // any of them being installed: where one is not, it is a name alone.
     private static readonly string[] InstalledNames = InstalledByName.Take(3).Concat(["Arial", "Segoe UI", "DejaVu Sans"]).ToArray();
 
-    // Names the HTML asks for and no one gives the renderer.
     private static readonly string[] NotGivenNames = InstalledByName.Skip(3).Take(3).Concat(["Verdana", "DejaVu Serif"]).ToArray();
 
     private static IEnumerable<string> InstalledByName =>

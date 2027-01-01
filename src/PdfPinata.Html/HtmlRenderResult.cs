@@ -15,8 +15,8 @@ public sealed class HtmlRenderResult
     /// <summary>
     /// The font families the HTML named for its text and that were not there, each once. The text
     /// took the next family of its list, or <see cref="HtmlRenderOptions.FallbackFamily"/>. A
-    /// generic family such as <c>sans-serif</c> is not listed, and neither is a family that only an SVG
-    /// drawing names.
+    /// generic family such as <c>sans-serif</c> is not listed, and a family that only an SVG drawing names
+    /// may not be.
     /// </summary>
     /// <remarks>
     /// For page headers and footers, the list is made from the <c>style</c> elements of the HTML. It

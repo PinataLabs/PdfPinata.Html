@@ -61,7 +61,6 @@ public class PageGeometryTests
 
     private static HtmlRenderOptions Options(XSize pageSize, HtmlPageMargins margins) => WithAFont(new() { PageSize = pageSize, Margins = margins });
 
-    // A page of boxes alone still needs a font to measure an em with.
     private static HtmlRenderOptions WithAFont(HtmlRenderOptions options)
     {
         options.Fonts.Add(Renderers.Fonts[0]);

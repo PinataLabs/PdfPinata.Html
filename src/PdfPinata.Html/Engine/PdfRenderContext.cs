@@ -16,8 +16,7 @@ namespace PdfPinata.Html.Engine;
 /// <remarks>
 /// <para>
 /// This context decides which family names there are. The fonts themselves are built by a second,
-/// private one, because only the engine can make the fonts it lays out with, and its contexts take
-/// every installed family as given.
+/// private one, because the engine's contexts take every installed family as given.
 /// </para>
 /// <para>
 /// A font set of the engine always sees the machine. So, with system fonts off, each font is added
@@ -35,9 +34,9 @@ internal sealed class PdfRenderContext : RenderContext
     // that names it goes on to its next family.
     private const string PlatformDefaultStandIn = "pdfpinata-html-platform-default";
 
-    // The engine gives a user style sheet the same origin as the document's own rules, so only a layer
-    // that comes before theirs, and a selector of no weight, give way to all of them.
-    public const string UserStyleSheet = $"@layer pdfpinata-html {{ :where(html) {{ font-family: '{UnnamedFamily}' }} }} @page {{ font-family: '{UnnamedFamily}' }}";
+    // The engine gives a user style sheet the same origin as the document's own rules. A layer that
+    // comes before theirs gives way to all of them.
+    public const string UserStyleSheet = $"@layer pdfpinata-html {{ html {{ font-family: '{UnnamedFamily}' }} }} @page {{ font-family: '{UnnamedFamily}' }}";
 
     private static readonly Lazy<FrozenSet<string>> InstalledFamilies =
         new(() => FontSet.InstalledFamilyNames.ToFrozenSet(StringComparer.OrdinalIgnoreCase));
@@ -99,10 +98,6 @@ internal sealed class PdfRenderContext : RenderContext
         _ = Fallback;
     }
 
-    /// <summary>
-    /// Records those of the families of the page margin boxes that are not there. The engine resolves
-    /// these lists without a word about one.
-    /// </summary>
     public void NoteMarginBoxFamilies()
     {
         foreach (var family in _marginBoxFamilies.SelectMany(families => families))
@@ -148,7 +143,6 @@ internal sealed class PdfRenderContext : RenderContext
         return true;
     }
 
-    /// <summary><c>local()</c> names a font of the machine, so it finds nothing with system fonts off.</summary>
     protected override async ValueTask<bool> AddLocalFont(string fontFamilyName, string localFontFaceName,
         FontFaceDescriptors descriptors = default, IReadOnlyList<RuneInterval>? unicodeRanges = null)
     {
@@ -182,7 +176,7 @@ internal sealed class PdfRenderContext : RenderContext
                 .FirstOrDefault(font => font?.HasGlyph(codepoint) == true
                     && (presentation == EmojiPresentation.NoPreference || font.MatchesEmojiPresentation(codepoint, presentation)));
 
-    // The engine asks this of every family a piece of text names, there or not, which is how a missing one is seen.
+    // The engine asks this of the families a piece of HTML text names, there or not, which is how a missing one is seen.
     protected override bool FamilyHasExplicitUnicodeRangesInt(string family) =>
         Note(family) && _typefaces.FamilyHasExplicitUnicodeRanges(NameInFontSet(Standing(family)));
 
@@ -225,9 +219,9 @@ internal sealed class PdfRenderContext : RenderContext
             "The HTML cannot be rendered. There is no font to set its text in. Add the bytes of a font file to the Fonts of the options, carry a font in an @font-face rule as a data: URI, or set UseSystemFonts where the machine has fonts.");
 
     /// <summary>
-    /// The family that follows the default family of the platform in the list of a page margin box. In
-    /// such a list the engine stops at the default family even where it is not there, which would make
-    /// the font of a header depend on the platform.
+    /// The family that follows the default family of the platform in the list of a page margin box. The
+    /// mapping of the default family, which the engine needs where a whole list is missing, also stops
+    /// it at that family in such a list, and the font of a header would depend on the platform.
     /// </summary>
     private string? AfterPlatformDefault => _marginBoxFamilies
         .Select(families => families.SkipWhile(family => !family.Equals(FontDefaults.DefaultFamily, StringComparison.OrdinalIgnoreCase)).FirstOrDefault(Has))

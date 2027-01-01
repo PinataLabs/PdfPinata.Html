@@ -39,6 +39,7 @@ document.Save("hello.pdf");
 - A background cut to the shape of its text (`background-clip: text`) is drawn as shapes, and its text can be selected and searched. Where the font has no outlines, the whole background is painted.
 - An SVG `<pattern>` fill is not drawn yet, and `mix-blend-mode: plus-lighter` paints as normal. A mask does not hide a child that has an opacity or a filter of its own.
 - A link in the HTML is drawn as text, and is not yet a link in the PDF.
+- Arabic looks right, but some of its words do not copy or search correctly. See difference 19 of [the comparison with a browser](docs/browser-comparison.md#ours).
 - A variable font is drawn at its default weight and width. Add a font file for each weight the HTML uses.
 - A call that fails or is cancelled leaves the document with the pages it had before.
 

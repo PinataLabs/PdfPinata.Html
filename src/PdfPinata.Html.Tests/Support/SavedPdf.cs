@@ -15,9 +15,9 @@ internal static class SavedPdf
             .Select(image => (image.Elements.GetInteger("/Width"), image.Elements.GetInteger("/Height"))).ToArray();
     }
 
-    /// <summary>The name of each font of the file, without the tag of a subset.</summary>
+    /// <summary>The name of each font of the file, without the tag of a subset. A Type 3 font has one only in its descriptor.</summary>
     public static IReadOnlyList<string> Fonts(byte[] pdf) => Dictionaries(pdf)
-        .Select(dictionary => dictionary.Elements.GetName("/BaseFont")).Where(name => name.Length > 0)
+        .SelectMany(dictionary => new[] { dictionary.Elements.GetName("/BaseFont"), dictionary.Elements.GetName("/FontName") }).Where(name => name.Length > 0)
         .Select(name => name[(name.IndexOf('+') + 1)..].TrimStart('/')).Distinct().Order(StringComparer.Ordinal).ToArray();
 
     private static IEnumerable<PdfDictionary> Dictionaries(byte[] pdf)

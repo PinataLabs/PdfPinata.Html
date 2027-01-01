@@ -74,6 +74,28 @@ foreach ($app in 'with', 'without') {
 }
 ```
 
+## Faults of the layout engine
+
+These faults are in PeachBrackets 0.10.2. [The comparison with a browser](docs/browser-comparison.md) lists more of them, with small examples.
+
+- **Do not use `vertical-align: middle` on a tall `inline-block`.** The box covers the line above it. Put the box and its text in a flex row:
+
+  ```html
+  <!-- The box covers the line above it. -->
+  <p><span style="display: inline-block; vertical-align: middle; width: 80pt; height: 80pt"></span> Text</p>
+
+  <!-- The box stays below the line above it. -->
+  <div style="display: flex; align-items: center; gap: 6pt">
+    <span style="width: 80pt; height: 80pt"></span><span>Text</span>
+  </div>
+  ```
+
+- **The number of a footnote can be missing from the text.** This occurs if a picture or a box after the footnote does not fit on the page and moves to the next page. Put `break-before: page` on what moves.
+- **A table with `border-collapse: collapse` and a `<thead>` loses its vertical lines on each page but the last.** Use `border-collapse: separate` with `border-spacing: 0`, and give each cell only a right and a bottom border.
+- **A table in right-to-left text with `border-collapse: collapse` loses the lines under its rows.** Use `border-collapse: separate` with `border-spacing: 0`.
+- **`border-radius` on an `<img>` does nothing.** Put the image in a box with the radius and `overflow: hidden`.
+- **`padding: 0` does not remove the indent of a list.** Set `margin: 0` too.
+
 ## Build and test
 
 PdfPinata is a git submodule at `external/PdfPinata`, and the build compiles it from source.
@@ -96,6 +118,12 @@ dotnet run --project src/SmokeTests/Check -- artifacts/trimmed.pdf
 ```
 
 Add `-p:Native=true` to the publish for native code, which needs the [native toolchain](https://learn.microsoft.com/dotnet/core/deploying/native-aot/#prerequisites). `.github/workflows/smoke-tests.yml` has the commands for the browser.
+
+To compare the package with a browser, run the command below. It needs Microsoft Edge, Chrome or Chromium, and it is not part of the tests. [The comparison](docs/browser-comparison.md) says what it writes and what it found.
+
+```sh
+dotnet run --project src/PdfPinata.Html.BrowserComparison -c Release
+```
 
 If you cloned without `--recurse-submodules`, run `git submodule update --init` before you build.
 

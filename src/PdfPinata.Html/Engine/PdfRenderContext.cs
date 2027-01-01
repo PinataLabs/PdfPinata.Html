@@ -2,7 +2,6 @@ using System.Collections.Frozen;
 using System.Text;
 using PdfPinata.Drawing;
 using PeachBrackets;
-using PeachBrackets.Svg;
 using PeachDrawing.Core;
 using PeachDrawing.Svg;
 using PeachDrawing.Text;
@@ -73,6 +72,7 @@ internal sealed class PdfRenderContext : RenderContext
     private PdfRenderContext(FontLibrary fonts, string html, DocumentResources resources)
     {
         _resources = resources;
+        ColourGlyphs = new ColourGlyphs(resources);
         _fonts = fonts;
         AddFontFamily(new Family(UnnamedFamily));
         // Used only while the default family of the platform is not a family that is there.
@@ -97,7 +97,7 @@ internal sealed class PdfRenderContext : RenderContext
         return context;
     }
 
-    public ColourGlyphs ColourGlyphs { get; } = new();
+    public ColourGlyphs ColourGlyphs { get; }
 
     public IReadOnlyList<string> MissingFamilies => _missing.Where(family => !IsPlatformDefault(family) || TextNamesThePlatformDefault).ToArray();
 
@@ -154,12 +154,12 @@ internal sealed class PdfRenderContext : RenderContext
     public PdfImage? DecodeGlyph(byte[] file) => _resources.TryDecodeImage(file);
 
     // For the pictures the engine paints itself, such as a blurred shadow.
-    public override ISvgGlyphPainter CreateSvgGlyphPainter(Canvas host) => new SvgGlyphPainter(host, this);
+    public override ISvgGlyphPainter CreateSvgGlyphPainter(Canvas host) => ColourGlyphs.PainterFor(host, this);
 
     /// <summary>
     /// Adds a font of an <c>@font-face</c> rule. Its face is made here, from its own bytes, because
     /// another font of the document or the machine can have the same name. A font that cannot be
-    /// embedded is refused, so that the next source of the rule is tried.
+    /// embedded, or whose colour glyphs ask for too much, is refused, so that the next source of the rule is tried.
     /// </summary>
     protected override async ValueTask<bool> AddFontFromStream(string fontFamilyName, Stream stream, string? format,
         FontFaceDescriptors descriptors = default, IReadOnlyList<RuneInterval>? unicodeRanges = null)
@@ -183,7 +183,7 @@ internal sealed class PdfRenderContext : RenderContext
         var file = copy.ToArray();
         try
         {
-            var (contentHash, face) = FontLibrary.ReadFace(file);
+            var (contentHash, face) = FontLibrary.ReadFace(file, typeface => ColourFontCost.Check(typeface, ThrowIfStopped));
             _facesOfThisCall.TryAdd(contentHash, face);
         }
         catch (ArgumentException)

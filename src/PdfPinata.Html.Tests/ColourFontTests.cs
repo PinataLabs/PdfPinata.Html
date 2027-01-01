@@ -17,15 +17,21 @@ public class ColourFontTests
     private static readonly (byte, byte, byte) Red = (255, 0, 0), Green = (0, 255, 0), Blue = (0, 0, 255), Grey = (128, 128, 128),
         White = (255, 255, 255), Yellow = (255, 255, 0), Cyan = (0, 255, 255);
 
-    private static readonly HtmlDocumentRenderer Renderer = Create();
+    private static readonly HtmlDocumentRenderer Renderer = Create(null, "ColourV0", "ColourV1", "Sbix", "Cbdt", "Svg", "Broken");
 
-    private static HtmlDocumentRenderer Create()
+    private static HtmlDocumentRenderer Create(Func<Uri, HtmlResource>? loader, params string[] fonts)
     {
-        var options = Renderers.Options();
-        foreach (var font in new[] { "ColourV0", "ColourV1", "Sbix", "Cbdt", "Svg", "Hostile", "Broken" })
-            options.Fonts.Add(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "ColourFonts", $"Pinata{font}.ttf")));
+        var options = Renderers.Options(loader);
+        foreach (var font in fonts)
+            options.Fonts.Add(File.ReadAllBytes(FontFile(font)));
         return new HtmlDocumentRenderer(options);
     }
+
+    private static HtmlDocumentRenderer With(string font, Func<Uri, HtmlResource>? loader = null) => Create(loader, font);
+
+    private static string FontFile(string font) => Path.Combine(AppContext.BaseDirectory, "ColourFonts", $"Pinata{font}.ttf");
+
+    private static string FamilyOf(string font) => "Pinata " + font.Replace("Hostile", "Hostile ", StringComparison.Ordinal).Trim();
 
     private static string Page(string family, string body, string style = "") => $$"""
         <meta charset=utf-8>
@@ -234,19 +240,142 @@ public class ColourFontTests
     }
 
     [Test]
+    public async Task The_largest_picture_of_a_glyph_is_drawn_at_every_size()
+    {
+        var pdf = await RenderAsync("Pinata Sbix", $"<p style=\"font-size: 8pt\">{Smile}</p><p>{Smile}</p>");
+
+        SavedPdf.Images(pdf).Should().Equal((16, 16));
+    }
+
+    [Test]
+    public async Task Text_under_a_blur_can_be_copied()
+    {
+        var pdf = await RenderAsync("Pinata Cbdt", $"<p>{Smile}</p>", "filter: blur(2pt)");
+
+        Pdfium.Text(pdf).Should().Equal(Smile);
+    }
+
+    [Test]
+    public async Task Text_made_bold_stays_where_it_was_measured()
+    {
+        var pdf = await RenderAsync("Pinata Colour V0", "<p>bbba</p><p><span>bbb</span><span>a</span></p>", "font-weight: bold");
+
+        var page = Readers.Render(Readers.Pdfium, pdf, dpi: 72)[0];
+        // The letter stands at 20 to 80 across its place and 30 to 80 down. The first line has it in one run with the other glyphs.
+        var (inOneRun, alone) = (page.StretchesOf(Grey, 70, 300, 500), page.StretchesOf(Grey, 170, 300, 500));
+        inOneRun.Should().ContainSingle().And.Equal(alone);
+    }
+
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task A_colour_glyph_is_as_opaque_as_its_text(string reader)
+    {
+        var pdf = await RenderAsync("Pinata Colour V0", $"""
+            <p style="color: rgb(128 128 128 / 50%)">{Smile}</p>
+            <p style="color: transparent">{Smile}</p>
+            """);
+
+        var page = Readers.Render(reader, pdf, dpi: 72)[0];
+
+        ((int)page.At(20, 40).R, (int)page.At(20, 40).G).Should().Match<(int R, int G)>(at => at.R > 250 && at.G > 120 && at.G < 136);
+        page.HasInkIn(0, 100, 100, 200).Should().BeFalse();
+        Pdfium.Text(pdf).Should().Equal($"{Smile}\r\n{Smile}");
+    }
+
+    [Test]
+    public async Task A_character_that_a_font_without_outlines_lacks_is_reported()
+    {
+        var options = new HtmlRenderOptions { Fonts = { File.ReadAllBytes(FontFile("Cbdt")) } };
+
+        var result = await new HtmlDocumentRenderer(options).RenderAsync("<p>a</p>", new PdfDocument());
+
+        result.FontsWithUndrawnGlyphs.Should().Equal("Pinata Cbdt");
+    }
+
+    [Test]
+    [Arguments("Hostile", "\uE000\uE001\uE002")]
+    [Arguments("HostileShapes", "\uE000")]
+    [Arguments("HostilePicture", "\uE000")]
+    public async Task A_font_of_the_HTML_with_a_glyph_that_asks_for_too_much_is_not_used(string font, string glyphs)
+    {
+        // The engine paints the text of an SVG drawing with a filter, and a blurred shadow, without this library.
+        var html = $"""
+            <style>@font-face {"{"} font-family: Theirs; src: url(data:font/sfnt;base64,{Convert.ToBase64String(File.ReadAllBytes(FontFile(font)))}) {"}"}</style>
+            <p>{glyphs}</p><p style="text-shadow: 2pt 2pt 3pt red">{glyphs}</p>
+            <svg width="300" height="100"><filter id="f"><feGaussianBlur stdDeviation="2"/></filter><text y="80" font-family="Theirs" filter="url(#f)">{glyphs}</text></svg>
+            """;
+
+        var result = await Renderer.RenderAsync(Page("Theirs", html), new PdfDocument());
+
+        result.UnreadableFontFamilies.Should().Equal("Theirs");
+        result.MissingFontFamilies.Should().Equal("Theirs");
+    }
+
+    [Test]
+    [Arguments("Hostile", "\uE000")]
+    [Arguments("Hostile", "\uE001")]
+    [Arguments("Hostile", "\uE002")]
+    [Arguments("HostileShapes", "\uE000")]
+    [Arguments("HostileSvg", "\uE000")]
+    [Arguments("HostileSvg", "\uE001")]
+    [Arguments("HostileSvg", "\uE002")]
+    [Arguments("HostileSvg", "\uE003")]
+    public async Task A_glyph_that_asks_for_too_much_is_drawn_in_the_colour_of_the_text(string font, string glyph)
+    {
+        var pdf = await Renderers.RenderAsync(Page(FamilyOf(font), $"<p>{glyph}</p>"), With(font));
+
+        var page = Readers.Render(Readers.Pdfium, pdf, dpi: 72)[0];
+        (page.At(20, 10), page.At(50, 40), page.At(80, 70)).Should().Be((Grey, Grey, Grey));
+        Pdfium.Text(pdf).Should().Equal(glyph);
+    }
+
+    [Test]
     [Arguments("\uE000")]
     [Arguments("\uE001")]
     [Arguments("\uE002")]
-    public async Task A_glyph_that_asks_for_too_much_ends_the_call(string glyph)
+    [Arguments("\uE003")]
+    public async Task A_drawing_of_a_font_that_asks_for_too_much_has_a_shadow_of_its_outline(string glyph)
     {
-        var document = new PdfDocument();
+        var pdf = await Renderers.RenderAsync(Page("Pinata Hostile Svg", $"<p>{glyph}</p>", "text-shadow: 0 100pt 2pt #f00"), With("HostileSvg"));
 
-        foreach (var style in new[] { "", "text-shadow: 2pt 2pt 3pt red" })
+        Readers.Render(Readers.Pdfium, pdf, dpi: 72)[0].At(50, 140).Should().Be(Red);
+    }
+
+    [Test]
+    public async Task A_picture_of_a_font_counts_towards_the_limit_of_an_image()
+    {
+        var render = () => With("HostilePicture").RenderAsync(Page("Pinata Hostile Picture", "<p>\uE000</p>"), new PdfDocument());
+
+        (await render.Should().ThrowAsync<HtmlRenderLimitException>()).Which.Limit.Should().Be(nameof(HtmlRenderOptions.ImagePixelLimit));
+    }
+
+    [Test]
+    public async Task A_drawing_of_a_font_loads_nothing()
+    {
+        var asked = new List<Uri>();
+        var pdf = await Renderers.RenderAsync(Page("Pinata Hostile Svg", "<p>\uE004</p>", "text-shadow: 0 100pt 2pt #f00"), With("HostileSvg", address =>
         {
-            var render = () => Renderer.RenderAsync(Page("Pinata Hostile", $"<p style=\"{style}\">{glyph}</p>"), document);
+            asked.Add(address);
+            return HtmlResource.Missing;
+        }));
 
-            await render.Should().ThrowAsync<InvalidOperationException>().WithMessage("*'Pinata Hostile' has a colour glyph that is too much to draw*");
-            document.PageCount.Should().Be(0);
-        }
+        asked.Should().BeEmpty();
+        Readers.Render(Readers.Pdfium, pdf, dpi: 72)[0].At(50, 40).Should().Be(Blue);
+    }
+
+    [Test]
+    public async Task Glyphs_that_are_too_much_together_end_the_call()
+    {
+        // Each size draws the glyph anew, and the limit allows some fifty of them.
+        var (renderer, document) = (With("HostileShapes"), new PdfDocument());
+        string InSizes(int count) => Page("Pinata Hostile Shapes", string.Concat(Enumerable.Range(0, count).Select(i => $"<span style=\"font-size: {10 + i}px\">\uE001</span> ")));
+
+        var render = () => renderer.RenderAsync(InSizes(70), document);
+
+        await render.Should().ThrowAsync<InvalidOperationException>().WithMessage("*more different colour glyphs*");
+        document.PageCount.Should().Be(0);
+        // The rehearsal of the pages counts by itself.
+        await renderer.RenderAsync(InSizes(40), document);
     }
 }

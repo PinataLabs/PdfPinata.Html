@@ -1,5 +1,4 @@
-using System.Text;
-using System.Text.RegularExpressions;
+using PeachBrackets.Svg;
 using PeachDrawing.Core;
 using PeachDrawing.Core.ColorGlyphs;
 using PeachDrawing.Text;
@@ -25,40 +24,38 @@ internal enum GlyphArt
 internal readonly record struct ColourGlyph(GlyphArt Art, long Cost = 0, Rect Bounds = default);
 
 /// <summary>What one glyph is drawn from where it is drawn again: the same form is placed each time.</summary>
-internal readonly record struct GlyphFormKey(object Document, Typeface Typeface, ushort Glyph, double Size, PaintColor Foreground,
-    int Palette, string Overrides);
+internal readonly record struct GlyphFormKey(Typeface Typeface, ushort Glyph, double Size, PaintColor Foreground, int Palette, string Overrides);
 
-/// <summary>
-/// The colour glyphs of one call: what each one is, the forms that were drawn of them, and the bounds
-/// on the work that a font can ask for.
-/// </summary>
-/// <remarks>
-/// The engine's painter bounds how deep a glyph goes and not how wide, so a few bytes of a font can ask
-/// for more work than there is time or memory. So each glyph is counted before anything paints it. The
-/// engine paints some text into pictures itself, where this canvas is not asked, and so a glyph is
-/// counted when its text is measured, which is before any of it is painted.
-/// </remarks>
-internal sealed partial class ColourGlyphs
+/// <summary>The colour glyphs of one call: what each one is, the forms that were drawn of them, and what could not be drawn.</summary>
+internal sealed class ColourGlyphs(DocumentResources resources)
 {
-    // A unit is one paint, one layer, one line or curve of an outline, or one colour stop. The largest glyphs
-    // of the emoji fonts of Windows and of Google are some thousands.
-    private const long MostForAGlyph = 200_000, MostForACall = 20_000_000;
-
-    // The painter repeats the stops of a gradient up to this many times.
-    private const int MostRepeats = 25;
+    // Of the units of ColourFontCost. All the glyphs of Segoe UI Emoji take 5 million, and make a file of 200 MB.
+    private const long MostForACall = 10_000_000;
 
     private readonly Dictionary<(Typeface, ushort), ColourGlyph> _glyphs = [];
-    private long _drawn;
+    private readonly Dictionary<(Typeface, int), SvgGlyphDrawing?> _drawings = [];
+    private readonly Dictionary<GlyphFormKey, Image?> _forms = [];
     private readonly List<string> _undrawn = [];
-
-    public Dictionary<GlyphFormKey, Image?> Forms { get; } = [];
+    private long _drawn;
 
     /// <summary>The names of the fonts that had a glyph for some text that nothing could be drawn of.</summary>
     public IReadOnlyList<string> Undrawn => _undrawn.ToArray();
 
     public static bool IsColourFont(Typeface typeface) => typeface.HasColorGlyphs || typeface.HasBitmapGlyphs || typeface.HasSvgGlyphs;
 
-    /// <exception cref="InvalidOperationException">The glyph asks for too much.</exception>
+    public static bool HasOutline(Typeface typeface, ushort glyph) => typeface.TryGetOutline(glyph, out var outline) && !outline.IsEmpty;
+
+    /// <summary>The largest picture the font has of a glyph, so that it stays sharp in print and every size of text shares it.</summary>
+    public static bool TryGetPicture(Typeface typeface, ushort glyph, out EmbeddedBitmap picture) =>
+        typeface.TryGetBitmap(glyph, double.MaxValue, out picture) && picture.Ppem > 0;
+
+    /// <summary>Starts afresh, because the pages are drawn twice, and a form belongs to one document.</summary>
+    public void StartDrawing()
+    {
+        _forms.Clear();
+        _drawn = 0;
+    }
+
     public ColourGlyph Of(Typeface typeface, ushort glyph)
     {
         if (!_glyphs.TryGetValue((typeface, glyph), out var found))
@@ -66,12 +63,16 @@ internal sealed partial class ColourGlyphs
         return found;
     }
 
-    /// <summary>Counts the paint of one more form towards the call.</summary>
-    /// <exception cref="InvalidOperationException">The call asks for too much.</exception>
-    public void Count(Typeface typeface, long cost)
+    /// <returns>The form, or null where there is nothing to place.</returns>
+    /// <exception cref="InvalidOperationException">The forms of the call take too much to draw.</exception>
+    public Image? FormOf(GlyphFormKey key, Func<Image?> draw)
     {
-        if ((_drawn += cost) > MostForACall)
-            throw TooMuch(typeface, "has colour glyphs that are too much to draw together");
+        if (_forms.TryGetValue(key, out var form))
+            return form;
+        _drawn += Of(key.Typeface, key.Glyph).Cost;
+        if (_drawn > MostForACall)
+            throw resources.Failed(new InvalidOperationException("The HTML cannot be rendered. It has more different colour glyphs, in more sizes and colours, than can be drawn together."));
+        return _forms[key] = draw();
     }
 
     /// <summary>Notes that a glyph for some text showed nothing.</summary>
@@ -81,33 +82,25 @@ internal sealed partial class ColourGlyphs
             _undrawn.Add(typeface.FullName);
     }
 
-    public static bool HasOutline(Typeface typeface, ushort glyph) => typeface.TryGetOutline(glyph, out var outline) && !outline.IsEmpty;
+    /// <summary>Draws the SVG glyphs, and not one that <see cref="SvgGlyphDrawing"/> refuses: that one is drawn as its outline.</summary>
+    public ISvgGlyphPainter PainterFor(Canvas host, RenderContext context) => new SvgPainter(this, new SvgGlyphPainter(host, context));
 
-    private static ColourGlyph Read(Typeface typeface, ushort glyph)
+    private ColourGlyph Read(Typeface typeface, ushort glyph)
     {
         if (!IsColourFont(typeface))
             return new ColourGlyph(GlyphArt.Text);
-        if (typeface.HasBitmapGlyphs && typeface.TryGetBitmap(glyph, 20, out _))
+        if (typeface.HasBitmapGlyphs && TryGetPicture(typeface, glyph, out _))
             return new ColourGlyph(GlyphArt.Bitmap);
-
-        var paint = typeface.GetColorPaint(glyph);
-        var hasLayers = typeface.TryGetColorLayers(glyph, out var layers);
-        if (paint is null && !hasLayers)
+        if (typeface.GetColorPaint(glyph) is null && !typeface.TryGetColorLayers(glyph, out _))
         {
-            // A text element could name the font it is in. OpenType allows none in a glyph.
-            return typeface.HasSvgGlyphs && typeface.TryGetSvgGlyph(glyph, out var svg) && !TextElement().IsMatch(svg.Document)
-                ? new ColourGlyph(GlyphArt.Svg)
-                : new ColourGlyph(GlyphArt.Text);
+            var costOfSvg = typeface.HasSvgGlyphs && typeface.TryGetSvgGlyph(glyph, out var svg) ? CostOf(typeface, svg) : null;
+            return costOfSvg <= ColourFontCost.MostForAGlyph ? new ColourGlyph(GlyphArt.Svg, costOfSvg.Value) : new ColourGlyph(GlyphArt.Text);
         }
 
-        var visits = 0L;
-        var cost = paint is null
-            ? layers!.Take((int)MostForAGlyph + 1).Sum(layer => 1 + Lines(typeface, layer.GlyphId))
-            : Measure(typeface, paint, 0, ref visits).Cost;
-        if (cost > MostForAGlyph)
-            throw TooMuch(typeface, "has a colour glyph that is too much to draw");
-
-        var bounds = new BoundsOfPaint();
+        var cost = ColourFontCost.Of(typeface, glyph);
+        if (cost > ColourFontCost.MostForAGlyph)
+            return new ColourGlyph(GlyphArt.Text);
+        var bounds = new BoundsOfPaint(typeface.Metrics.UnitsPerEm);
         var painter = new ColorGlyphPainter(typeface, typeface.Metrics.UnitsPerEm, PaintColor.FromArgb(255, 0, 0, 0));
         try
         {
@@ -121,69 +114,27 @@ internal sealed partial class ColourGlyphs
         return new ColourGlyph(GlyphArt.Paint, cost, bounds.Bounds);
     }
 
-    /// <summary>The work a paint asks of the painter, no less than it does, and the outlines it cuts others to.</summary>
-    private static (long Cost, long Shapes) Measure(Typeface typeface, ColorPaint? paint, int depth, ref long visits)
+    /// <returns>Null where the document cannot be used.</returns>
+    private long? CostOf(Typeface typeface, SvgGlyph svg)
     {
-        if (paint is null || depth > 64)
-            return (1, 0);
-        if (++visits > MostForAGlyph)
-            return (MostForAGlyph + 1, 0);
-        switch (paint)
-        {
-            case PaintColrLayers list:
-                var (cost, shapes) = (1L, 0L);
-                for (var i = 0; i < list.NumLayers && cost <= MostForAGlyph; i++)
-                {
-                    var layer = Measure(typeface, typeface.GetColorLayerPaint(list.FirstLayerIndex + i), depth + 1, ref visits);
-                    (cost, shapes) = (Most(cost + layer.Cost), Most(shapes + layer.Shapes));
-                }
-                return (cost, shapes);
-            case PaintGlyph shape:
-                var inside = Measure(typeface, shape.Paint, depth + 1, ref visits);
-                return (Most(1 + Lines(typeface, shape.GlyphId) + inside.Cost), 1);
-            case PaintColrGlyph other:
-                return Measure(typeface, typeface.GetColorPaint((ushort)other.GlyphId), depth + 1, ref visits);
-            case PaintTransform moved:
-                return Measure(typeface, moved.Paint, depth + 1, ref visits);
-            case PaintComposite composite:
-                var under = Measure(typeface, composite.Backdrop, depth + 1, ref visits);
-                var over = Measure(typeface, composite.Source, depth + 1, ref visits);
-                // The source in or atop the backdrop is painted once for each outline of the backdrop, and the
-                // other way round for the backdrop in or atop the source. Every other mode paints each side once.
-                var again = composite.Mode switch
-                {
-                    5 or 9 => (Math.Max(under.Shapes, 1) - 1) * over.Cost,
-                    6 or 10 => (Math.Max(over.Shapes, 1) - 1) * under.Cost,
-                    _ => 0,
-                };
-                return (Most(1 + under.Cost + over.Cost + again), Most(under.Shapes + over.Shapes));
-            case PaintLinearGradient linear:
-                return (Stops(linear.Line), 0);
-            case PaintRadialGradient radial:
-                return (Stops(radial.Line), 0);
-            case PaintSweepGradient sweep:
-                return (Stops(sweep.Line), 0);
-            default:
-                return (1, 0);
-        }
-
-        static long Most(long value) => Math.Min(value, MostForAGlyph + 1);
-
-        static long Stops(ColorLine line) => Most(1 + (long)line.Stops.Count * (line.Extend == ColorExtend.Pad ? 1 : MostRepeats));
+        if (!_drawings.TryGetValue((typeface, svg.FirstGlyph), out var drawing))
+            _drawings[(typeface, svg.FirstGlyph)] = drawing = SvgGlyphDrawing.Read(svg.Document);
+        return drawing?.CostOf(svg.ElementId);
     }
 
-    private static long Lines(Typeface typeface, int glyph) =>
-        typeface.TryGetOutline((ushort)glyph, out var outline) ? outline.Contours.Sum(contour => 1L + contour.Segments.Count) : 0;
-
-    private static InvalidOperationException TooMuch(Typeface typeface, string what) =>
-        new($"The font '{typeface.FullName}' {what}.");
-
-    [GeneratedRegex(@"<([\w.-]+:)?text[\s/>]")]
-    private static partial Regex TextElement();
+    private sealed class SvgPainter(ColourGlyphs glyphs, SvgGlyphPainter painter) : ISvgGlyphPainter
+    {
+        public bool TryPaint(Typeface typeface, ushort glyph, SvgGlyph svg, double fontSize, double originX, double baselineY,
+            PaintColor foreground, int paletteIndex, IReadOnlyDictionary<int, PaintColor>? overrides) =>
+            glyphs.Of(typeface, glyph).Art == GlyphArt.Svg && painter.TryPaint(typeface, glyph, svg, fontSize, originX, baselineY, foreground, paletteIndex, overrides);
+    }
 
     /// <summary>A target that draws nothing and keeps what the outlines reach. Every fill is cut to one.</summary>
-    private sealed class BoundsOfPaint : IColorGlyphTarget
+    private sealed class BoundsOfPaint(int unitsPerEm) : IColorGlyphTarget
     {
+        // The widest glyphs are some tens of ems wide. A PDF has no number for what a font can ask for.
+        private const int MostEms = 1000;
+
         private double _left = double.MaxValue, _top = double.MaxValue, _right = double.MinValue, _bottom = double.MinValue;
 
         public Rect Bounds => _right > _left && _bottom > _top ? Rect.FromLTRB(_left, _top, _right, _bottom) : default;
@@ -196,7 +147,11 @@ internal sealed partial class ColourGlyphs
 
         public void PushOutlineClip(GlyphOutline outline, Affine2x3 transform) => Include(outline, transform);
 
-        public bool PushOutlineComplementClip(GlyphOutline outline, Affine2x3 transform, Rect bounds) => true;
+        public bool PushOutlineComplementClip(GlyphOutline outline, Affine2x3 transform, Rect bounds)
+        {
+            Include(outline, transform);
+            return true;
+        }
 
         public void PopClip()
         {
@@ -204,6 +159,21 @@ internal sealed partial class ColourGlyphs
 
         public void FillRegion(Rect region, ColorGlyphPaint paint)
         {
+            switch (paint)
+            {
+                case LinearColorGlyphPaint linear:
+                    Check(linear.Start.X, linear.Start.Y, linear.End.X, linear.End.Y);
+                    break;
+                case RadialColorGlyphPaint radial:
+                    Check(radial.Center.X, radial.Center.Y, radial.Focal.X, radial.Focal.Y, radial.Radius, radial.FocalRadius);
+                    break;
+                case SweepColorGlyphPaint sweep:
+                    Check(sweep.Center.X, sweep.Center.Y, sweep.Radius);
+                    // The painter gives a sweep of one stop two colours and one angle, which no canvas can draw.
+                    if (sweep.Colors.Count != sweep.AnglesRadians.Count)
+                        throw new ArgumentException("The sweep gradient has a single stop.");
+                    break;
+            }
         }
 
         public void PushBlendMode(PaintBlendMode mode)
@@ -236,7 +206,17 @@ internal sealed partial class ColourGlyphs
         {
             var x = t.XX * point.X + t.XY * point.Y + t.DX;
             var y = t.YX * point.X + t.YY * point.Y + t.DY;
+            Check(x, y);
             (_left, _top, _right, _bottom) = (Math.Min(_left, x), Math.Min(_top, y), Math.Max(_right, x), Math.Max(_bottom, y));
+        }
+
+        private void Check(params ReadOnlySpan<double> places)
+        {
+            foreach (var place in places)
+            {
+                if (!(Math.Abs(place) <= (double)MostEms * unitsPerEm))
+                    throw new ArgumentException("The glyph reaches too far.");
+            }
         }
     }
 }

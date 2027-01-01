@@ -60,6 +60,14 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         _failure?.Throw();
     }
 
+    /// <summary>Keeps what ends the call, for where the engine goes on whatever it is thrown.</summary>
+    /// <returns>The same exception, to throw.</returns>
+    public Exception Failed(Exception e)
+    {
+        _failure = ExceptionDispatchInfo.Capture(e);
+        return e;
+    }
+
     public async ValueTask<RNetworkResponse?> LoadAsync(Uri address)
     {
         ThrowIfFailed();

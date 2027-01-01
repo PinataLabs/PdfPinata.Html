@@ -32,9 +32,9 @@ public sealed class HtmlRenderResult
     public IReadOnlyList<string> MissingFontFamilies { get; }
 
     /// <summary>
-    /// The families of the <c>@font-face</c> rules whose font could not be read, each once. The text
-    /// took another font of the family, or the family is in <see cref="MissingFontFamilies"/> too. A
-    /// rule is not listed where a later source of it, or a later rule for the same weight, style and
+    /// The families of the <c>@font-face</c> rules whose font could not be read, or has colour glyphs
+    /// that are too much to draw, each once. The text took another font of the family, or the family
+    /// is in <see cref="MissingFontFamilies"/> too. A rule is not listed where a later source of it, or a later rule for the same weight, style and
     /// characters, could be read, nor for a font that is in <see cref="RefusedResources"/> or
     /// <see cref="MissingResources"/>.
     /// </summary>
@@ -42,12 +42,16 @@ public sealed class HtmlRenderResult
     public IReadOnlyList<string> UnreadableFontFamilies { get; }
 
     /// <summary>
-    /// The colour fonts that had a glyph for some text that nothing could be drawn of, each once, by
-    /// the full name the font file gives itself. The glyph has no outline, and its colour picture or
-    /// paint is missing or cannot be read. Its place stays empty, and its characters can still be
-    /// copied. A glyph of a colour font that does have an outline is drawn in the colour of the text
-    /// instead, and is not listed.
+    /// The colour fonts that left a place empty on a page, each once. The font was found and used, but
+    /// has nothing that can be drawn for a character: no outline, and no colour picture or paint that
+    /// can be read. Or it lacks the character, as every other font does, and has no missing-glyph box.
+    /// The character can still be copied. A colour glyph that is drawn in the colour of the text
+    /// because its colours cannot be drawn is not listed.
     /// </summary>
+    /// <remarks>
+    /// A font is listed by the full name its file gives itself, such as <c>Noto Color Emoji</c>, and not by
+    /// the family that the HTML names. Text in a picture that the engine draws, such as a blur, is not looked at.
+    /// </remarks>
     public IReadOnlyList<string> FontsWithUndrawnGlyphs { get; }
 
     /// <summary>

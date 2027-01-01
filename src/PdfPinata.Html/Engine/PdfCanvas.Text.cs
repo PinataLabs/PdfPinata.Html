@@ -9,11 +9,8 @@ namespace PdfPinata.Html.Engine;
 
 internal sealed partial class PdfCanvas
 {
-    public override Size MeasureString(string str, Font font, ShapeSettings? features = null)
-    {
-        CountColourGlyphs(str, font, features ?? ShapeSettings.Default);
-        return TextMeasurement.Measure(str, font.Typeface!, font.Size, font.SyntheticStyle, features ?? ShapeSettings.Default);
-    }
+    public override Size MeasureString(string str, Font font, ShapeSettings? features = null) =>
+        TextMeasurement.Measure(str, font.Typeface!, font.Size, font.SyntheticStyle, features ?? ShapeSettings.Default);
 
     public override void MeasureString(string str, Font font, double maxWidth, out int charFit, out double charFitWidth)
     {
@@ -173,6 +170,6 @@ internal sealed partial class PdfCanvas
         if ((font.SyntheticStyle & SyntheticStyle.Italic) != 0)
             style |= XFontStyle.Italic;
         var faces = context.FacesOf(font.Typeface!);
-        return new XFont(hidden ? faces.Hidden : faces.Shown, font.Size, style);
+        return new XFont(hidden || InvisibleText ? faces.Hidden : faces.Shown, font.Size, style);
     }
 }

@@ -69,12 +69,14 @@ internal sealed class FontLibrary
     /// where two fonts share a name. A set that holds this one font, in a family nothing else is in,
     /// can only answer with it, whatever is installed on the machine.
     /// </summary>
+    /// <param name="file">The font file.</param>
+    /// <param name="check">Throws an <see cref="ArgumentException"/> for a font that is not to be used.</param>
     /// <exception cref="ArgumentException">The engine or PdfPinata cannot read the font.</exception>
-    public static (string ContentHash, FontFaces Faces) ReadFace(byte[] file)
+    public static (string ContentHash, FontFaces Faces) ReadFace(byte[] file, Action<Typeface>? check = null)
     {
         try
         {
-            return Probe(file);
+            return Probe(file, check);
         }
         // A font that is damaged can fail anywhere in the engine, for example with a NullReferenceException.
         catch (Exception e) when (e is not (ArgumentException or OutOfMemoryException))
@@ -83,7 +85,7 @@ internal sealed class FontLibrary
         }
     }
 
-    private static (string ContentHash, FontFaces Faces) Probe(byte[] file)
+    private static (string ContentHash, FontFaces Faces) Probe(byte[] file, Action<Typeface>? check)
     {
         var set = new FontSet();
         var family = set.AddData(file, new AddOptions { FamilyName = "pdfpinata-html-probe" });
@@ -91,6 +93,7 @@ internal sealed class FontLibrary
         if (!family.TryMatch(in anyFace, out var match))
             throw new ArgumentException("The engine has no face for the font.");
 
+        check?.Invoke(match.Typeface);
         // The engine stores a WOFF file or one face of a collection as a plain font program, which is what PdfPinata reads.
         var program = set.TryGetFontData(match.Typeface.FullName, out var stored) ? stored.ToArray() : file;
         if (!ColourGlyphs.IsColourFont(match.Typeface))

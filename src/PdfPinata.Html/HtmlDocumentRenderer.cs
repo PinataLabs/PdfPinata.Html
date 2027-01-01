@@ -185,6 +185,7 @@ public sealed class HtmlDocumentRenderer
     private static async Task DrawPagesAsync(HtmlDocument layout, PdfRenderContext context, DocumentResources resources, PdfDocument document)
     {
         resources.StartDrawing();
+        context.ColourGlyphs.StartDrawing();
         var added = new List<PdfPage>();
         try
         {

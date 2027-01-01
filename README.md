@@ -91,7 +91,7 @@ Encode every value that you put into HTML, as `WebUtility.HtmlEncode` does here.
 - **PDF/A.** The package does not make archive files.
 - **Form fields.** The controls of an HTML form are drawn. Nobody can fill them in.
 - **Links and outline.** A link is drawn as text and cannot be clicked. Headings make no bookmarks.
-- **Some colour glyphs.** Emoji and other colour glyphs are drawn in colour, from a font you give. [A few kinds](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/guide.md#colour-fonts-and-emoji) come out in the colour of the text, or not at all.
+- **Some colour glyphs.** Emoji and other colour glyphs are drawn in colour, from a font you give. A `COLR` glyph of a font with CFF outlines, and an SVG glyph with text in it, come out in the colour of the text, or not at all. [The guide](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/guide.md#colour-fonts-and-emoji) has the whole list.
 - **Screen media.** `@media print` rules apply, and `@media screen` rules do not.
 - **JavaScript.** Scripts do not run.
 - **Arabic and Devanagari.** They are not fully supported. The page looks right, but some words do not copy or search correctly. See difference 19 of [the comparison with a browser](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/browser-comparison.md#ours). Of the other right-to-left scripts, only a line of Hebrew is tested. In all right-to-left text, a table with `border-collapse: collapse` loses the lines under its rows.

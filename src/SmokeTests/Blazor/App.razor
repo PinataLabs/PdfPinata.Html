@@ -12,6 +12,7 @@
 #else
         var pdf = await SampleDocument.RenderAsync();
         await SampleDocument.PassTimeLimitAsync();
+        await SampleDocument.ReportWoff2Async();
 #endif
         using var reference = new DotNetStreamReference(new MemoryStream(pdf));
         await JS.InvokeVoidAsync("download", reference);

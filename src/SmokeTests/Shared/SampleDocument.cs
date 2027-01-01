@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using PdfPinata.Pdf;
 
 namespace PdfPinata.Html.SmokeTests;
@@ -85,6 +86,39 @@ internal static class SampleDocument
             return;
         }
         throw new InvalidOperationException("A call whose loader did not answer did not end with its time limit.");
+    }
+
+    /// <summary>What a browser says of a WOFF2 font, which it cannot read.</summary>
+    public static async Task ReportWoff2Async()
+    {
+        try
+        {
+#pragma warning disable CA1416 // That a browser does not support it is what this tries.
+            new BrotliStream(new MemoryStream(), CompressionMode.Decompress).Dispose();
+#pragma warning restore CA1416
+            throw new InvalidOperationException(".NET now has a Brotli decoder in a browser, so take out what the package says of WOFF2 there.");
+        }
+        catch (PlatformNotSupportedException)
+        {
+        }
+
+        var woff2 = "wOF2"u8.ToArray();
+        var options = new HtmlRenderOptions();
+        options.Fonts.Add(woff2);
+        try
+        {
+            _ = new HtmlDocumentRenderer(options);
+            throw new InvalidOperationException("A WOFF2 font in the options was read.");
+        }
+        catch (ArgumentException e) when (e.Message.Contains("WOFF2 cannot be read in a browser") && e.Message.Contains("Use a TTF, OTF or WOFF file"))
+        {
+        }
+
+        options.Fonts[0] = Resource("LiberationSans-Regular.ttf");
+        var html = $"<style>@font-face {{ font-family: Brand; src: url(data:font/woff2;base64,{Convert.ToBase64String(woff2)}) }}</style><p>text</p>";
+        var result = await new HtmlDocumentRenderer(options).RenderAsync(html, new PdfDocument());
+        if (!result.UnreadableFontFamilies.SequenceEqual(["Brand"]))
+            throw new InvalidOperationException("A WOFF2 font of an @font-face rule was not reported.");
     }
 
     private static byte[] Resource(string name)

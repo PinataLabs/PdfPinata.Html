@@ -52,6 +52,7 @@ internal sealed class PdfRenderContext : RenderContext
     // In the order they came: the caller's families, then those of the @font-face rules.
     private readonly List<string> _families = [];
     private readonly List<string> _missing = [];
+    private readonly List<WebFace> _unreadable = [];
     private readonly string[][] _marginBoxFamilies;
 
     private readonly string _html;
@@ -90,6 +91,8 @@ internal sealed class PdfRenderContext : RenderContext
             || _html.Contains(family, StringComparison.OrdinalIgnoreCase))
         .ToArray();
 
+    public IReadOnlyList<string> UnreadableFamilies => _unreadable.Select(face => face.Family).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
     /// <summary>Looks, once the fonts of the HTML are loaded, that there is a font to set text without one of its own in.</summary>
     /// <exception cref="InvalidOperationException">There is no such font.</exception>
     public void CheckFallback()
@@ -125,6 +128,18 @@ internal sealed class PdfRenderContext : RenderContext
     protected override async ValueTask<bool> AddFontFromStream(string fontFamilyName, Stream stream, string? format,
         FontFaceDescriptors descriptors = default, IReadOnlyList<RuneInterval>? unicodeRanges = null)
     {
+        var face = new WebFace(fontFamilyName, descriptors, unicodeRanges);
+        var read = await TryAddFontAsync(face, stream, format).ConfigureAwait(false);
+        // A rule has one or more sources, and the engine tries the next one only after a source that cannot be read.
+        if (read)
+            _unreadable.RemoveAll(face.IsSameAs);
+        else
+            _unreadable.Add(face);
+        return read;
+    }
+
+    private async ValueTask<bool> TryAddFontAsync(WebFace webFace, Stream stream, string? format)
+    {
         if (format is not (null or "opentype" or "truetype" or "woff" or "woff2"))
             return false;
         using var copy = new MemoryStream();
@@ -139,8 +154,8 @@ internal sealed class PdfRenderContext : RenderContext
         {
             return false;
         }
-        await _typefaces.AddFont(new MemoryStream(file), NameInFontSet(fontFamilyName), descriptors, unicodeRanges).ConfigureAwait(false);
-        Add(fontFamilyName);
+        await _typefaces.AddFont(new MemoryStream(file), NameInFontSet(webFace.Family), webFace.Descriptors, webFace.UnicodeRanges).ConfigureAwait(false);
+        Add(webFace.Family);
         return true;
     }
 
@@ -151,6 +166,7 @@ internal sealed class PdfRenderContext : RenderContext
             || !await _typefaces.AddLocalFontFamily(fontFamilyName, localFontFaceName, descriptors, unicodeRanges).ConfigureAwait(false))
             return false;
         Add(fontFamilyName);
+        _unreadable.RemoveAll(new WebFace(fontFamilyName, descriptors, unicodeRanges).IsSameAs);
         return true;
     }
 
@@ -272,6 +288,13 @@ internal sealed class PdfRenderContext : RenderContext
         throw new InvalidOperationException(
             $"The font '{typeface.FullName}' was chosen for some text, but its program could not be read to embed it. Add the font to the Fonts of the options.",
             refusal);
+    }
+
+    /// <summary>What an <c>@font-face</c> rule declares. Two rules that declare the same give text the same font, the last one that can be read.</summary>
+    private sealed record WebFace(string Family, FontFaceDescriptors Descriptors, IReadOnlyList<RuneInterval>? UnicodeRanges)
+    {
+        public bool IsSameAs(WebFace other) => Family.Equals(other.Family, StringComparison.OrdinalIgnoreCase)
+            && Descriptors.Equals(other.Descriptors) && (UnicodeRanges ?? []).SequenceEqual(other.UnicodeRanges ?? []);
     }
 
     private sealed class Typefaces : SvgRenderContext

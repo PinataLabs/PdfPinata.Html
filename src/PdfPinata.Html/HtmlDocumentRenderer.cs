@@ -179,7 +179,7 @@ public sealed class HtmlDocumentRenderer
         }
         run.TakeDocument(rehearsed);
         await DrawPagesAsync(layout, context, resources, document).ConfigureAwait(false);
-        return new HtmlRenderResult(layout.Pages.Count, context.MissingFamilies, resources.Refused, resources.Missing);
+        return new HtmlRenderResult(layout.Pages.Count, context.MissingFamilies, context.UnreadableFamilies, resources.Refused, resources.Missing);
     }
 
     private static async Task DrawPagesAsync(HtmlDocument layout, PdfRenderContext context, DocumentResources resources, PdfDocument document)

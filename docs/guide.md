@@ -25,6 +25,7 @@ A document looks the same on every machine, because the renderer uses only the f
 - The HTML can carry fonts in `@font-face` rules as `data:` URIs, or refer to font files that your resource loader gives.
 - Text that names no font, or only families that are not there, takes `HtmlRenderOptions.FallbackFamily`. Without one, it takes the family of the first font you added. This includes `serif`, `sans-serif`, `monospace`, and page headers and footers.
 - `result.MissingFontFamilies` lists the families that the HTML names for its text and that were not there. It may not list a family that only an SVG drawing names. For page headers and footers, it reads only the `<style>` elements, and it can list a family of an `@page` rule that no page uses.
+- `result.UnreadableFontFamilies` lists the families of the `@font-face` rules whose font could not be read, because the file is damaged or in a format that the renderer does not read. The text is then set in another font. A rule is not listed if another of its sources could be read.
 - A character that no font has is drawn as the missing-glyph box of the font. Formulas in MathML need a math font.
 - To use the fonts of the machine too, set `HtmlRenderOptions.UseSystemFonts`. The default family is then the one of the platform, and `local()` in `@font-face` finds installed fonts. Not every installed font can be embedded, and the call fails if it cannot embed one.
 - With no font at all, the call fails and the message says what to do. This is so even if the HTML has no text.
@@ -81,7 +82,8 @@ What else to know:
 The library works in an app published trimmed or as native code (`PublishTrimmed`, `PublishAot`), and in a browser in a Blazor WebAssembly app. It gives no trim or AOT warning in any of them, and nor do PdfPinata and the engine. Blazor's own assemblies give some, which the Blazor SDK hides.
 
 - A browser has no fonts to use, so give the renderer fonts as bytes. `UseSystemFonts` finds nothing there.
-- A browser cannot read WOFF2 fonts, because .NET has no Brotli decoder there. A WOFF2 font in `HtmlRenderOptions.Fonts` makes the call fail. A WOFF2 font in `@font-face` is skipped without a message, and the text is set in another font. Use TTF, OTF or WOFF.
+- A browser cannot read WOFF2 fonts, because .NET has no Brotli decoder there. A WOFF2 font in `HtmlRenderOptions.Fonts` gives an `ArgumentException` that says so. A WOFF2 font in `@font-face` is skipped, and `result.UnreadableFontFamilies` lists it. Use TTF, OTF or WOFF.
+- The library does not bring a Brotli decoder of its own. Of the two managed decoders that we tried, BrotliSharpLib 0.3.3 reads WOFF2 in a browser. It adds 0.3 MB to the download, gives a trim warning, and has had no release since 2019. ManagedCompressions.Brotli 0.6.0 adds only 0.05 MB, but does not run in a browser. Every app would pay for the decoder, and a font can be converted to WOFF once.
 - .NET runs on one thread in a browser, so the page does not respond while a document is rendered. The call works on that thread and draws the pages once. It compares the time with `TimeLimit` each time the engine asks for something, so it can end seconds late. You cannot cancel it while it works, except while it waits for your loader. Deeply nested HTML can overflow the stack there.
 - In Blazor the library adds 5.1 MB to the download, compressed with Brotli: the published files of a small app go from 3.1 MB to 8.1 MB. The engine is 3.8 MB of that, and PdfPinata with its typography assemblies 0.5 MB. Fonts come on top.
 

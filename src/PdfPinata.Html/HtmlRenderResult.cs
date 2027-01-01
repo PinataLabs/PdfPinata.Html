@@ -3,13 +3,14 @@ namespace PdfPinata.Html;
 /// <summary>What <see cref="HtmlDocumentRenderer.RenderAsync"/> did.</summary>
 public sealed class HtmlRenderResult
 {
-    internal HtmlRenderResult(int pageCount, IReadOnlyList<string> missingFontFamilies, IReadOnlyList<string> refusedResources,
-        IReadOnlyList<string> missingResources)
+    internal HtmlRenderResult(int pageCount, IReadOnlyList<string> missingFontFamilies, IReadOnlyList<string> unreadableFontFamilies,
+        IReadOnlyList<string> refusedResources, IReadOnlyList<string> missingResources)
     {
         RefusedResources = refusedResources;
         MissingResources = missingResources;
         PageCount = pageCount;
         MissingFontFamilies = missingFontFamilies;
+        UnreadableFontFamilies = unreadableFontFamilies;
     }
 
     /// <summary>The number of pages added to the end of the document.</summary>
@@ -29,6 +30,16 @@ public sealed class HtmlRenderResult
     public IReadOnlyList<string> MissingFontFamilies { get; }
 
     /// <summary>
+    /// The families of the <c>@font-face</c> rules whose font could not be read, each once. The text
+    /// took another font of the family, or the family is in <see cref="MissingFontFamilies"/> too. A
+    /// rule is not listed where a later source of it, or a later rule for the same weight, style and
+    /// characters, could be read, nor for a font that is in <see cref="RefusedResources"/> or
+    /// <see cref="MissingResources"/>.
+    /// </summary>
+    /// <remarks>In a browser a WOFF2 font cannot be read, because .NET has no Brotli decoder there.</remarks>
+    public IReadOnlyList<string> UnreadableFontFamilies { get; }
+
+    /// <summary>
     /// The addresses the HTML refers to and may not have, each once: those the loader refused, or,
     /// with no <see cref="HtmlRenderOptions.ResourceLoader"/>, all that are not <c>data:</c> URIs.
     /// A relative address with nothing to resolve it against is listed by its path. An address
@@ -41,7 +52,7 @@ public sealed class HtmlRenderResult
     /// did not have, a relative address where there is a loader and no
     /// <see cref="HtmlRenderOptions.BaseAddress"/>, and an image that cannot be decoded. An image in
     /// a <c>data:</c> URI of an SVG drawing has no address, and is listed as such. A font that cannot
-    /// be read is seen in <see cref="MissingFontFamilies"/>.
+    /// be read is seen in <see cref="UnreadableFontFamilies"/>.
     /// </summary>
     public IReadOnlyList<string> MissingResources { get; }
 }

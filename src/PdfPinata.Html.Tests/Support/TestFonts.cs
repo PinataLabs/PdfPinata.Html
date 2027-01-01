@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Text;
 
 namespace PdfPinata.Html.Tests.Support;
@@ -50,6 +51,50 @@ internal static class TestFonts
         cpal.CopyTo(output, colrAt + colr.Length);
         return output;
     }
+
+    /// <summary>The font with another name for one of its tables, so that a reader does not find it.</summary>
+    public static byte[] WithoutTable(byte[] font, string tag)
+    {
+        font[Tables(font).Single(table => table.Tag == tag).EntryAt + 3] = (byte)'~';
+        return font;
+    }
+
+    /// <summary>The font as WOFF2, with no table transformed.</summary>
+    public static byte[] AsWoff2(byte[] font)
+    {
+        var tables = Tables(font).ToArray();
+        using var directory = new MemoryStream();
+        using var content = new MemoryStream();
+        foreach (var (tag, _, offset, length) in tables)
+        {
+            // 0x3f is a table named by the four bytes that follow, and 0xc0 says that glyf or loca is not transformed.
+            directory.WriteByte((byte)(0x3f | (tag is "glyf" or "loca" ? 0xc0 : 0)));
+            directory.Write(Encoding.Latin1.GetBytes(tag));
+            for (var shift = 28; shift >= 0; shift -= 7)
+            {
+                if (length >> shift != 0 || shift == 0)
+                    directory.WriteByte((byte)(length >> shift & 0x7f | (shift == 0 ? 0 : 0x80)));
+            }
+            content.Write(font, offset, length);
+        }
+        using var compressed = new MemoryStream();
+        using (var brotli = new BrotliStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
+            brotli.Write(content.ToArray());
+
+        var header = new byte[48];
+        "wOF2"u8.CopyTo(header);
+        font.AsSpan(0, 4).CopyTo(header.AsSpan(4));
+        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(8), (int)(header.Length + directory.Length + compressed.Length));
+        BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(12), (ushort)tables.Length);
+        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(16), font.Length);
+        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(20), (int)compressed.Length);
+        return [.. header, .. directory.ToArray(), .. compressed.ToArray()];
+    }
+
+    private static IEnumerable<(string Tag, int EntryAt, int Offset, int Length)> Tables(byte[] font) =>
+        from at in Enumerable.Range(0, BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4))).Select(index => 12 + index * 16)
+        select (Encoding.Latin1.GetString(font, at, 4), at, BinaryPrimitives.ReadInt32BigEndian(font.AsSpan(at + 8)),
+            BinaryPrimitives.ReadInt32BigEndian(font.AsSpan(at + 12)));
 
     private static byte[] Entry(string tag, int offset, int length)
     {

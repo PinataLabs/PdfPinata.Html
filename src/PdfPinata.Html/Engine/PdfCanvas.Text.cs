@@ -103,14 +103,33 @@ internal sealed partial class PdfCanvas
         var unitsPerEm = typeface.Metrics.UnitsPerEm;
 
         var spacing = letterSpacing * unitsPerEm / font.Size;
-        var glyphs = new List<ShapedGlyph>();
-        foreach (var glyph in Shaper.Shape(typeface, str, settings).Glyphs)
+        var shaped = Shaper.Shape(typeface, str, settings).Glyphs;
+        var clusters = new int[shaped.Count];
+        for (var i = 0; i < shaped.Count; i++)
         {
+            var glyph = shaped[i];
             // A glyph of no length is a mark cut from the letter before it, and belongs to that letter.
             var cluster = glyph.ClusterLength == 0 ? Math.Max(glyph.ClusterStart - 1, 0) : glyph.ClusterStart;
             if (cluster > 0 && char.IsLowSurrogate(str[cluster]))
                 cluster--;
-            glyphs.Add(new ShapedGlyph((ushort)glyph.GlyphIndex, cluster,
+            clusters[i] = cluster;
+        }
+
+        // PdfPinata says which characters a cluster stands for, so a cluster may not go backwards in the
+        // text. The shaper leaves a vowel sign that it draws before its letter as a cluster of its own,
+        // and such a sign and the letter were then read back twice.
+        var lowest = int.MaxValue;
+        for (var i = 0; i < shaped.Count; i++)
+        {
+            var fromTheEndOfTheText = settings.ReverseForDisplay ? i : shaped.Count - 1 - i;
+            clusters[fromTheEndOfTheText] = lowest = Math.Min(lowest, clusters[fromTheEndOfTheText]);
+        }
+
+        var glyphs = new List<ShapedGlyph>(shaped.Count);
+        for (var i = 0; i < shaped.Count; i++)
+        {
+            var glyph = shaped[i];
+            glyphs.Add(new ShapedGlyph((ushort)glyph.GlyphIndex, clusters[i],
                 typeface.GetAdvance((ushort)glyph.GlyphIndex) + glyph.XAdvanceDelta + spacing, glyph.XOffset, glyph.YOffset));
         }
 

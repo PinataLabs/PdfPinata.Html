@@ -1,0 +1,49 @@
+using PdfPinata.Drawing;
+using PeachDrawing.Core;
+using PeachDrawing.Core.Geometry;
+
+namespace PdfPinata.Html.Engine;
+
+internal sealed class PdfPath : GraphicsPath
+{
+    public override FillMode FillMode { get; set; }
+
+    public override GraphicsPath ClipToRect(Rect rect)
+    {
+        var kept = new List<(IReadOnlyList<(double X, double Y)> Points, bool Closed)>();
+        foreach (var contour in Flatten(0.1))
+        {
+            var clipped = PolygonClipper.ClipToRect(contour.Points, rect);
+            if (clipped.Count > 0)
+                kept.Add((clipped.ConvertAll(p => (p.X, p.Y)), contour.Closed));
+        }
+        var result = new PdfPath { FillMode = FillMode };
+        result.SeedFlatContours(kept);
+        return result;
+    }
+
+    public override void Dispose()
+    {
+    }
+
+    public XGraphicsPath ToXPath()
+    {
+        var path = new XGraphicsPath { FillMode = FillMode == FillMode.EvenOdd ? XFillMode.Alternate : XFillMode.Winding };
+        foreach (var contour in GetCurveContours())
+        {
+            path.StartFigure();
+            var at = contour.Start;
+            foreach (var command in contour.Commands)
+            {
+                if (command.Kind == PathCommandKind.Line)
+                    path.AddLine(at.X, at.Y, command.End.X, command.End.Y);
+                else
+                    path.AddBezier(at.X, at.Y, command.Control1.X, command.Control1.Y, command.Control2.X, command.Control2.Y, command.End.X, command.End.Y);
+                at = command.End;
+            }
+            if (contour.Closed && contour.Commands.Count > 0)
+                path.CloseFigure();
+        }
+        return path;
+    }
+}

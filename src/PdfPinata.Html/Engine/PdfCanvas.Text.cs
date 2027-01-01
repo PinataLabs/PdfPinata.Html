@@ -1,0 +1,133 @@
+using PdfPinata.Drawing;
+using PdfPinata.Fonts;
+using PeachDrawing.Core;
+using PeachDrawing.Text;
+using PeachDrawing.Text.Shaping;
+
+namespace PdfPinata.Html.Engine;
+
+internal sealed partial class PdfCanvas
+{
+    public override Size MeasureString(string str, Font font, ShapeSettings? features = null) =>
+        TextMeasurement.Measure(str, font.Typeface!, font.Size, font.SyntheticStyle, features ?? ShapeSettings.Default);
+
+    public override void MeasureString(string str, Font font, double maxWidth, out int charFit, out double charFitWidth)
+    {
+        (charFit, charFitWidth) = (0, 0);
+        for (var length = 1; length <= str.Length; length++)
+        {
+            if (char.IsHighSurrogate(str[length - 1]) && length < str.Length)
+                continue;
+            var fitWidth = MeasureString(str[..length], font).Width;
+            if (fitWidth > maxWidth)
+                break;
+            (charFit, charFitWidth) = (length, fitWidth);
+        }
+    }
+
+    public override int CountShapedGlyphs(string str, Font font, ShapeSettings? features = null) =>
+        Shaper.Shape(font.Typeface!, str, features ?? ShapeSettings.Default).Glyphs.Count;
+
+    public override IReadOnlyList<InkSpan>? GetInkCrossings(string str, Font font, PaintPoint origin, double bandTop, double bandBottom,
+        double letterSpacing = 0, ShapeSettings? features = null)
+    {
+        var typeface = font.Typeface!;
+        var metrics = typeface.Metrics;
+        var baseline = origin.Y + font.Size * metrics.CellAscent / metrics.UnitsPerEm;
+        return InkCrossings.Measure(typeface, str, font.Size / metrics.UnitsPerEm, bandTop - baseline, bandBottom - baseline, letterSpacing,
+                features ?? ShapeSettings.Default)
+            ?.Select(span => new InkSpan(span.Start + origin.X, span.End + origin.X)).ToArray();
+    }
+
+    /// <summary>
+    /// Draws a word. A word turned round for right-to-left display arrives in the order it is drawn,
+    /// its brackets mirrored, and is recorded as the characters drawn, which is what PDFium turns back
+    /// into the text of the HTML. The engine also offers the word before its brackets were mirrored,
+    /// through another overload. Recorded that way, PDFium reads the brackets back swapped.
+    /// </summary>
+    public override void DrawString(string str, Font font, PaintColor color, PaintPoint point, Size size, double letterSpacing = 0,
+        FontPalette? fontPalette = null, ShapeSettings? features = null)
+    {
+        var metrics = font.Typeface!.Metrics;
+        DrawRun(str, font, color, point.X, point.Y + font.Size * metrics.CellAscent / metrics.UnitsPerEm, letterSpacing,
+            features ?? ShapeSettings.Default);
+    }
+
+    /// <summary>
+    /// Draws the text of a page margin box. The engine would place it by the height of the font. This
+    /// places it by the ascent and descent of the font's cell, as PeachPDF does, so that a page header
+    /// or footer sits where PeachPDF puts it.
+    /// </summary>
+    public override void DrawStringInRect(string str, Font font, PaintColor color, Rect rect, BoxAlignment horizontal, BoxAlignment vertical,
+        string? logicalText = null)
+    {
+        if (str.Length == 0)
+            return;
+        var metrics = font.Typeface!.Metrics;
+        var ascent = font.Height * metrics.CellAscent / metrics.LineSpacing;
+        var descent = font.Height * metrics.CellDescent / metrics.LineSpacing;
+        var width = MeasureString(str, font).Width;
+        var x = horizontal switch
+        {
+            BoxAlignment.Center => rect.X + (rect.Width - width) / 2,
+            BoxAlignment.End => rect.X + rect.Width - width,
+            _ => rect.X,
+        };
+        var baseline = vertical switch
+        {
+            // Three quarters of the ascent stands in for the height of a capital letter, which is what gets centred.
+            BoxAlignment.Center => rect.Y + rect.Height / 2 + ascent * 3 / 8,
+            BoxAlignment.End => rect.Y + rect.Height - descent,
+            _ => rect.Y + ascent,
+        };
+        DrawRun(str, font, color, x, baseline, letterSpacing: 0, ShapeSettings.Default);
+    }
+
+    private void DrawRun(string str, Font font, PaintColor color, double x, double baseline, double letterSpacing, ShapeSettings settings)
+    {
+        if (str.Length == 0 || color.A == 0)
+            return;
+        var typeface = font.Typeface!;
+        var unitsPerEm = typeface.Metrics.UnitsPerEm;
+
+        var spacing = letterSpacing * unitsPerEm / font.Size;
+        var glyphs = new List<ShapedGlyph>();
+        foreach (var glyph in Shaper.Shape(typeface, str, settings).Glyphs)
+        {
+            // A glyph of no length is a mark cut from the letter before it, and belongs to that letter.
+            var cluster = glyph.ClusterLength == 0 ? Math.Max(glyph.ClusterStart - 1, 0) : glyph.ClusterStart;
+            if (cluster > 0 && char.IsLowSurrogate(str[cluster]))
+                cluster--;
+            glyphs.Add(new ShapedGlyph((ushort)glyph.GlyphIndex, cluster,
+                typeface.GetAdvance((ushort)glyph.GlyphIndex) + glyph.XAdvanceDelta + spacing, glyph.XOffset, glyph.YOffset));
+        }
+
+        var direction = settings.ReverseForDisplay ? XTextDirection.RightToLeft : XTextDirection.LeftToRight;
+        graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), new XSolidBrush(ToXColor(color)),
+            new XPoint(x, baseline));
+    }
+
+    public override void DrawGlyphs(IReadOnlyList<GlyphPlacement> glyphs, Font font, PaintColor color)
+    {
+        var typeface = font.Typeface!;
+        var drawn = ToXFont(font);
+        var fill = new XSolidBrush(ToXColor(color));
+        foreach (var glyph in glyphs)
+        {
+            var run = new ShapedRun([new ShapedGlyph((ushort)glyph.GlyphIndex, 0, typeface.GetAdvance((ushort)glyph.GlyphIndex))],
+                typeface.Metrics.UnitsPerEm);
+            // A glyph reached by its number alone stands for no character, and a run has to name one.
+            graphics.DrawShapedRun(run, string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text, drawn, fill, new XPoint(glyph.X, glyph.Y));
+        }
+    }
+
+    private XFont ToXFont(Font font)
+    {
+        var style = XFontStyle.Regular;
+        if ((font.SyntheticStyle & SyntheticStyle.Bold) != 0)
+            style |= XFontStyle.Bold;
+        if ((font.SyntheticStyle & SyntheticStyle.Italic) != 0)
+            style |= XFontStyle.Italic;
+        return new XFont(context.FaceOf(font.Typeface!), font.Size, style);
+    }
+}

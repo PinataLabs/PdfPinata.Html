@@ -54,6 +54,18 @@ public class ArgumentTests
     }
 
     [Test]
+    [Arguments(0)]
+    [Arguments(-150)]
+    [Arguments(double.NaN)]
+    [Arguments(double.PositiveInfinity)]
+    public void An_effect_resolution_that_is_not_positive_is_refused(double resolution)
+    {
+        var make = () => new HtmlDocumentRenderer(new HtmlRenderOptions { EffectResolution = resolution });
+
+        make.Should().Throw<ArgumentException>().WithMessage("The effect resolution*").WithParameterName("options");
+    }
+
+    [Test]
     public void A_negative_margin_is_refused()
     {
         var make = () => new HtmlDocumentRenderer(new HtmlRenderOptions { Margins = new HtmlPageMargins(Top: 0, Right: 0, Bottom: -1, Left: 0) });

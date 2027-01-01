@@ -1,17 +1,22 @@
 using System.Numerics;
 using PdfPinata.Drawing;
+using PdfPinata.Pdf;
 using PeachDrawing.Core;
 
 namespace PdfPinata.Html.Engine;
 
-internal sealed partial class PdfCanvas(PdfRenderContext context, XGraphics graphics, double width, double height)
+/// <summary>
+/// Draws what the engine paints onto a page, or onto a tile. A canvas that only measures has no
+/// document, so it makes no tile and no picture of an effect.
+/// </summary>
+internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? document, XGraphics graphics, double width, double height)
     : Canvas(context, new Rect(0, 0, width, height))
 {
     private readonly Stack<Matrix3x2> _outerTransforms = [];
     private Matrix3x2 _transform = Matrix3x2.Identity;
 
     public static PdfCanvas ForMeasuring(PdfRenderContext context) =>
-        new(context, XGraphics.CreateMeasureContext(new XSize(1, 1), XGraphicsUnit.Point, XPageDirection.Downwards), 1, 1);
+        new(context, null, XGraphics.CreateMeasureContext(new XSize(1, 1), XGraphicsUnit.Point, XPageDirection.Downwards), 1, 1);
 
     public override Matrix3x2 CurrentTransform => _transform;
 
@@ -53,7 +58,7 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, XGraphics grap
     public override void PushTransform(Matrix3x2 matrix)
     {
         graphics.Save();
-        graphics.MultiplyTransform(new XMatrix(matrix.M11, matrix.M12, matrix.M21, matrix.M22, matrix.M31, matrix.M32));
+        graphics.MultiplyTransform(ToXMatrix(matrix));
         _outerTransforms.Push(_transform);
         _transform = matrix * _transform;
     }
@@ -77,4 +82,6 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, XGraphics grap
     private static XRect ToXRect(Rect rect) => new(rect.X, rect.Y, Math.Max(rect.Width, 0), Math.Max(rect.Height, 0));
 
     private static XColor ToXColor(PaintColor color) => XColor.FromArgb(color.A, color.R, color.G, color.B);
+
+    private static XMatrix ToXMatrix(Matrix3x2 matrix) => new(matrix.M11, matrix.M12, matrix.M21, matrix.M22, matrix.M31, matrix.M32);
 }

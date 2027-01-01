@@ -1,8 +1,11 @@
+using System.Collections.Frozen;
+using System.Text;
 using PdfPinata.Drawing;
 using PeachBrackets;
 using PeachDrawing.Core;
 using PeachDrawing.Svg;
 using PeachDrawing.Text;
+using PeachDrawing.Text.Unicode;
 
 namespace PdfPinata.Html.Engine;
 
@@ -10,19 +13,95 @@ namespace PdfPinata.Html.Engine;
 /// What the engine asks of its host while it renders one document: fonts, images and resources. The
 /// engine's font set is not safe to share, so each call makes its own context.
 /// </summary>
-internal sealed class PdfRenderContext : SvgRenderContext
+/// <remarks>
+/// <para>
+/// This context decides which family names there are. The fonts themselves are built by a second,
+/// private one, because the engine's contexts take every installed family as given.
+/// </para>
+/// <para>
+/// A font set of the engine always sees the machine. So, with system fonts off, each font is added
+/// to it under a name no installed font has, and only such names are asked for.
+/// </para>
+/// </remarks>
+internal sealed class PdfRenderContext : RenderContext
 {
+    // What a document that names no font is set in. A name of our own, so that the default family of
+    // the platform, which the HTML may also name, is an ordinary family while the styles are resolved.
+    private const string UnnamedFamily = "pdfpinata-html-unnamed";
+
+    // Where the engine asks for the default family of the platform and it is not there. No family has
+    // this name, so the default family stays a missing one while the styles are resolved, and a list
+    // that names it goes on to its next family.
+    private const string PlatformDefaultStandIn = "pdfpinata-html-platform-default";
+
+    // The engine gives a user style sheet the same origin as the document's own rules. A layer that
+    // comes before theirs gives way to all of them.
+    public const string UserStyleSheet = $"@layer pdfpinata-html {{ html {{ font-family: '{UnnamedFamily}' }} }} @page {{ font-family: '{UnnamedFamily}' }}";
+
+    private static readonly Lazy<FrozenSet<string>> InstalledFamilies =
+        new(() => FontSet.InstalledFamilyNames.ToFrozenSet(StringComparer.OrdinalIgnoreCase));
+
+    private static readonly FrozenSet<string> GenericFamilies = FontDefaults.GenericFamilies.Select(generic => generic.Keyword)
+        .Concat(FontDefaults.SystemUiAliases)
+        .Concat(["system-ui", "emoji", "fangsong", "inherit", "initial", "unset", "revert", "revert-layer"])
+        .ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
     private readonly FontLibrary _fonts;
+    private readonly Typefaces _typefaces = new();
     private readonly Dictionary<string, XFontFace> _facesOfThisCall = [];
+    // In the order they came: the caller's families, then those of the @font-face rules.
+    private readonly List<string> _families = [];
+    private readonly List<string> _missing = [];
+    private readonly string[][] _marginBoxFamilies;
 
-    private PdfRenderContext(FontLibrary fonts) => _fonts = fonts;
+    private readonly string _html;
 
-    public static async ValueTask<PdfRenderContext> CreateAsync(FontLibrary fonts)
+    private PdfRenderContext(FontLibrary fonts, string html)
     {
-        var context = new PdfRenderContext(fonts);
-        foreach (var file in fonts.Files)
-            await context.AddFont(new MemoryStream(file), null).ConfigureAwait(false);
+        _fonts = fonts;
+        _html = html;
+        _marginBoxFamilies = MarginBoxFamilies.ListsIn(html).ToArray();
+        AddFontFamily(new Family(UnnamedFamily));
+        // Used only while the default family of the platform is not a family that is there.
+        AddFontFamilyMapping(FontDefaults.DefaultFamily, PlatformDefaultStandIn);
+        if (fonts.UseSystemFonts)
+        {
+            foreach (var family in InstalledFamilies.Value)
+                AddFontFamily(new Family(family));
+        }
+    }
+
+    public static async ValueTask<PdfRenderContext> CreateAsync(FontLibrary fonts, string html)
+    {
+        var context = new PdfRenderContext(fonts, html);
+        foreach (var (family, file) in fonts.Files)
+        {
+            await context._typefaces.AddFont(new MemoryStream(file), context.NameInFontSet(family)).ConfigureAwait(false);
+            context.Add(family);
+        }
         return context;
+    }
+
+    // The engine's own boxes name the default family of the platform, so it counts only where the HTML has it too.
+    public IReadOnlyList<string> MissingFamilies => _missing
+        .Where(family => !family.Equals(FontDefaults.DefaultFamily, StringComparison.OrdinalIgnoreCase)
+            || _html.Contains(family, StringComparison.OrdinalIgnoreCase))
+        .ToArray();
+
+    /// <summary>Looks, once the fonts of the HTML are loaded, that there is a font to set text without one of its own in.</summary>
+    /// <exception cref="InvalidOperationException">There is no such font.</exception>
+    public void CheckFallback()
+    {
+        if (_fonts.FallbackFamily is { } chosen && !Has(chosen))
+            throw new InvalidOperationException(
+                $"The HTML cannot be rendered. The fallback family '{chosen}' is not there. Add its font to the Fonts of the options, or name a family that is among them.");
+        _ = Fallback;
+    }
+
+    public void NoteMarginBoxFamilies()
+    {
+        foreach (var family in _marginBoxFamilies.SelectMany(families => families))
+            Note(family);
     }
 
     public override string GetCssMediaType(IEnumerable<string> mediaTypesAvailable) =>
@@ -32,6 +111,8 @@ internal sealed class PdfRenderContext : SvgRenderContext
         uri is { IsAbsoluteUri: true, Scheme: "data" }
             ? HostResourceLoader.LoadAsync(uri, allowNetwork: false, allowLocalFiles: false)
             : default;
+
+    protected override PaintColor GetColorInt(string colorName) => _typefaces.GetColor(colorName);
 
     protected override Image ImageFromStreamInt(Stream memoryStream) => PdfImage.Decode(memoryStream);
 
@@ -43,6 +124,8 @@ internal sealed class PdfRenderContext : SvgRenderContext
     protected override async ValueTask<bool> AddFontFromStream(string fontFamilyName, Stream stream, string? format,
         FontFaceDescriptors descriptors = default, IReadOnlyList<RuneInterval>? unicodeRanges = null)
     {
+        if (format is not (null or "opentype" or "truetype" or "woff" or "woff2"))
+            return false;
         using var copy = new MemoryStream();
         await stream.CopyToAsync(copy).ConfigureAwait(false);
         var file = copy.ToArray();
@@ -55,22 +138,112 @@ internal sealed class PdfRenderContext : SvgRenderContext
         {
             return false;
         }
-        return await base.AddFontFromStream(fontFamilyName, new MemoryStream(file), format, descriptors, unicodeRanges).ConfigureAwait(false);
+        await _typefaces.AddFont(new MemoryStream(file), NameInFontSet(fontFamilyName), descriptors, unicodeRanges).ConfigureAwait(false);
+        Add(fontFamilyName);
+        return true;
     }
+
+    protected override async ValueTask<bool> AddLocalFont(string fontFamilyName, string localFontFaceName,
+        FontFaceDescriptors descriptors = default, IReadOnlyList<RuneInterval>? unicodeRanges = null)
+    {
+        if (!_fonts.UseSystemFonts
+            || !await _typefaces.AddLocalFontFamily(fontFamilyName, localFontFaceName, descriptors, unicodeRanges).ConfigureAwait(false))
+            return false;
+        Add(fontFamilyName);
+        return true;
+    }
+
+    protected override Font CreateFontInt(string family, double size, PaintFontStyle style, double weight = 400, double stretch = 100,
+        double? obliqueSkewSinus = null, string? variations = null) =>
+        _typefaces.GetFont(NameInFontSet(Standing(family)), size, style, weight, stretch, obliqueSkewSinus, variations)!;
+
+    protected override Font CreateFontInt(FontFamily family, double size, PaintFontStyle style, double weight = 400, double stretch = 100,
+        double? obliqueSkewSinus = null, string? variations = null) =>
+        CreateFontInt(family.Name, size, style, weight, stretch, obliqueSkewSinus, variations);
+
+    protected override Font? CreateFontForCodepointInt(string family, double size, PaintFontStyle style, double weight, double stretch,
+        double? obliqueSkewSinus, Rune codepoint, string? variations) =>
+        family != PlatformDefaultStandIn && Note(family)
+            ? _typefaces.GetFontForCodepoint(NameInFontSet(Standing(family)), size, style, codepoint, weight, stretch, obliqueSkewSinus, variations)
+            : null;
+
+    protected override Font? CreateSystemFallbackFontForCodepointInt(double size, PaintFontStyle style, double weight, double stretch,
+        double? obliqueSkewSinus, Rune codepoint, EmojiPresentation presentation, string? variations) =>
+        _fonts.UseSystemFonts
+            ? _typefaces.GetSystemFallbackFontForCodepoint(size, style, codepoint, weight, stretch, obliqueSkewSinus, presentation, variations)
+            : _families.Prepend(Fallback)
+                .Select(family => _typefaces.GetFontForCodepoint(NameInFontSet(family), size, style, codepoint, weight, stretch, obliqueSkewSinus, variations))
+                .FirstOrDefault(font => font?.HasGlyph(codepoint) == true
+                    && (presentation == EmojiPresentation.NoPreference || font.MatchesEmojiPresentation(codepoint, presentation)));
+
+    // The engine asks this of the families a piece of HTML text names, there or not, which is how a missing one is seen.
+    protected override bool FamilyHasExplicitUnicodeRangesInt(string family) =>
+        Note(family) && _typefaces.FamilyHasExplicitUnicodeRanges(NameInFontSet(Standing(family)));
 
     public XFontFace FaceOf(Typeface typeface)
     {
         if (_fonts.TryGetFace(typeface, out var face) || _facesOfThisCall.TryGetValue(typeface.ContentHash, out face))
             return face;
+        if (!_fonts.UseSystemFonts)
+            throw new InvalidOperationException($"The font '{typeface.FullName}' is not one that was given, and system fonts are off.");
 
         return _facesOfThisCall[typeface.ContentHash] = FaceOfTheMachine(typeface);
     }
+
+    private bool IsAdded(string family) => _families.Contains(family, StringComparer.OrdinalIgnoreCase);
+
+    private bool Has(string family) => IsAdded(family) || (_fonts.UseSystemFonts && InstalledFamilies.Value.Contains(family));
+
+    private void Add(string family)
+    {
+        if (IsAdded(family))
+            return;
+        _families.Add(family);
+        AddFontFamily(new Family(family));
+    }
+
+    private bool Note(string family)
+    {
+        if (family == UnnamedFamily || Has(family))
+            return true;
+        if (!GenericFamilies.Contains(family) && !_missing.Contains(family, StringComparer.OrdinalIgnoreCase))
+            _missing.Add(family);
+        return false;
+    }
+
+    private string Fallback =>
+        (_fonts.FallbackFamily is { } chosen && Has(chosen) ? chosen : null)
+        ?? (_fonts.UseSystemFonts && Has(FontDefaults.DefaultFamily) ? FontDefaults.DefaultFamily : null)
+        ?? _families.FirstOrDefault()
+        ?? throw new InvalidOperationException(
+            "The HTML cannot be rendered. There is no font to set its text in. Add the bytes of a font file to the Fonts of the options, carry a font in an @font-face rule as a data: URI, or set UseSystemFonts where the machine has fonts.");
+
+    /// <summary>
+    /// The family that follows the default family of the platform in the list of a page margin box. The
+    /// mapping of the default family, which the engine needs where a whole list is missing, also stops
+    /// it at that family in such a list, and the font of a header would depend on the platform.
+    /// </summary>
+    private string? AfterPlatformDefault => _marginBoxFamilies
+        .Select(families => families.SkipWhile(family => !family.Equals(FontDefaults.DefaultFamily, StringComparison.OrdinalIgnoreCase)).FirstOrDefault(Has))
+        .FirstOrDefault(family => family is not null);
+
+    /// <summary>The family whose fonts are used when one of this name is asked for.</summary>
+    private string Standing(string family)
+    {
+        var chosenTakesThePlaceOfThePlatformDefault = _fonts.FallbackFamily is not null && !IsAdded(family)
+            && family.Equals(FontDefaults.DefaultFamily, StringComparison.OrdinalIgnoreCase);
+        if (family == PlatformDefaultStandIn)
+            return AfterPlatformDefault ?? Fallback;
+        return family == UnnamedFamily || chosenTakesThePlaceOfThePlatformDefault ? Fallback : family;
+    }
+
+    private string NameInFontSet(string family) => _fonts.UseSystemFonts ? family : "pdfpinata-html " + family;
 
     /// <summary>The engine finds the program of an installed font by name only, so the hash says whether it found the right one.</summary>
     private XFontFace FaceOfTheMachine(Typeface typeface)
     {
         ArgumentException? refusal = null;
-        if (FontSet.TryGetFontData(typeface.FullName, out var program))
+        if (_typefaces.Set.TryGetFontData(typeface.FullName, out var program))
         {
             try
             {
@@ -86,5 +259,15 @@ internal sealed class PdfRenderContext : SvgRenderContext
         throw new InvalidOperationException(
             $"The font '{typeface.FullName}' was chosen for some text, but its program could not be read to embed it. Add the font to the Fonts of the options.",
             refusal);
+    }
+
+    private sealed class Typefaces : SvgRenderContext
+    {
+        public FontSet Set => FontSet;
+    }
+
+    private sealed class Family(string name) : FontFamily
+    {
+        public override string Name => name;
     }
 }

@@ -16,7 +16,8 @@ namespace PdfPinata.Html;
 /// </para>
 /// <para>
 /// The HTML can use what it carries in <c>data:</c> URIs. Nothing is read from a file or from the
-/// network.
+/// network. The fonts of the machine are used only where
+/// <see cref="HtmlRenderOptions.UseSystemFonts"/> asks for them.
 /// </para>
 /// </remarks>
 public sealed class HtmlDocumentRenderer
@@ -28,8 +29,8 @@ public sealed class HtmlDocumentRenderer
     /// <summary>Makes a renderer.</summary>
     /// <param name="options">The page and fonts to render with, or <see langword="null"/> for the defaults.</param>
     /// <exception cref="ArgumentException">
-    /// The page size is not positive, a margin is negative, or a font is not a font file that can be
-    /// read. The message says which.
+    /// The page size is not positive, a margin is negative, the fallback family is blank, or a font
+    /// is not a font file that can be read. The message says which.
     /// </exception>
     public HtmlDocumentRenderer(HtmlRenderOptions? options = null)
     {
@@ -40,7 +41,9 @@ public sealed class HtmlDocumentRenderer
             throw new ArgumentException("The page size has to be positive.", nameof(options));
         if (new[] { _margins.Top, _margins.Right, _margins.Bottom, _margins.Left }.Any(margin => !(margin.Point >= 0 && double.IsFinite(margin.Point))))
             throw new ArgumentException("A page margin cannot be negative.", nameof(options));
-        _fonts = FontLibrary.Read(options.Fonts);
+        if (options.FallbackFamily is { } fallback && string.IsNullOrWhiteSpace(fallback))
+            throw new ArgumentException("The fallback family cannot be blank.", nameof(options));
+        _fonts = FontLibrary.Read(options.Fonts, options.UseSystemFonts, options.FallbackFamily);
     }
 
     /// <summary>
@@ -59,12 +62,13 @@ public sealed class HtmlDocumentRenderer
     /// A call that fails or is cancelled takes out the pages it added, so the document has the pages
     /// it had before.
     /// </remarks>
-    /// <returns>How many pages were added.</returns>
+    /// <returns>How many pages were added, and which font families were missing.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="html"/> or <paramref name="document"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The call was cancelled.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The HTML cannot be rendered. The message says why: for example, some text needs a font of the
-    /// machine that cannot be embedded, or the elements are nested too deeply.
+    /// The HTML cannot be rendered. The message says why: for example, there is no font at all, which
+    /// fails even where the HTML has no text, some text needs a font of the machine that cannot be embedded, or the elements are nested
+    /// too deeply.
     /// </exception>
     public async Task<HtmlRenderResult> RenderAsync(string html, PdfDocument document, CancellationToken cancellationToken = default)
     {
@@ -88,7 +92,7 @@ public sealed class HtmlDocumentRenderer
 
     private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, CancellationToken cancellationToken)
     {
-        var context = await PdfRenderContext.CreateAsync(_fonts).ConfigureAwait(false);
+        var context = await PdfRenderContext.CreateAsync(_fonts, html).ConfigureAwait(false);
         using var layout = await HtmlDocument.LoadAsync(html, context, new HtmlDocumentOptions
         {
             PageWidthPoints = _pageSize.Width,
@@ -97,8 +101,11 @@ public sealed class HtmlDocumentRenderer
             MarginRightPoints = _margins.Right.Point,
             MarginBottomPoints = _margins.Bottom.Point,
             MarginLeftPoints = _margins.Left.Point,
+            UserStyleSheet = PdfRenderContext.UserStyleSheet,
         }).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
+        context.CheckFallback();
+        context.NoteMarginBoxFamilies();
 
         using (var measuring = PdfCanvas.ForMeasuring(context))
             await layout.LayoutAsync(measuring).ConfigureAwait(false);
@@ -123,6 +130,6 @@ public sealed class HtmlDocumentRenderer
                 document.Pages.Remove(page);
             throw;
         }
-        return new HtmlRenderResult(added.Count);
+        return new HtmlRenderResult(added.Count, context.MissingFamilies);
     }
 }

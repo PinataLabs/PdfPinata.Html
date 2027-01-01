@@ -1,4 +1,3 @@
-using System.Numerics;
 using PdfPinata.Drawing;
 using PeachDrawing.Core;
 
@@ -21,14 +20,13 @@ internal static class ToneLayers
     ];
 
     /// <summary>
-    /// Nothing for a matrix the layers cannot follow: one that mixes channels or changes the alpha.
-    /// The engine paints those as pixels and does not ask for them here.
+    /// Nothing for a matrix that mixes channels. The engine paints those as pixels and does not ask
+    /// for them here.
     /// </summary>
     public static IEnumerable<(XBlendMode Mode, XColor Colour)> For(ColorMatrix matrix)
     {
         var (linear, offset) = (matrix.Linear, matrix.Offset);
-        var keepsAlpha = new Vector4(linear.M14, linear.M24, linear.M34, linear.M44) == Vector4.UnitW && offset.W == 0;
-        if (!matrix.IsChannelIndependent || !keepsAlpha)
+        if (!matrix.IsChannelIndependent)
             yield break;
 
         double[][] channels = [Of(linear.M11, offset.X), Of(linear.M22, offset.Y), Of(linear.M33, offset.Z)];

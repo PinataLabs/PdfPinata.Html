@@ -6,10 +6,16 @@ namespace PdfPinata.Html.Tests;
 
 public class ConcurrencyTests
 {
+    private const string Effects = """
+        <div style="font: bold 30pt 'Liberation Sans'; background: linear-gradient(#f00, #00f); background-clip: text; color: transparent">Heading</div>
+        <div style="height: 50pt; background: #fc0; box-shadow: 0 0 6pt #000; filter: grayscale(.5)"></div>
+        <div style="opacity: .5"><div style="height: 50pt; background: conic-gradient(#f00, #0f0, #00f); mask-image: radial-gradient(#000, transparent)"></div></div>
+        """;
+
     [Test]
     public async Task Calls_that_run_at_the_same_time_give_what_they_give_alone()
     {
-        string[] documents = [Renderers.Document("01-invoice"), Renderers.Document("02-invoice-long")];
+        string[] documents = [Renderers.Document("01-invoice"), Renderers.Document("02-invoice-long"), Renderers.Document("08-sustainability-report"), Effects];
         var renderer = new HtmlDocumentRenderer(Renderers.Options());
         var alone = new List<IReadOnlyList<PageImage>>();
         foreach (var html in documents)

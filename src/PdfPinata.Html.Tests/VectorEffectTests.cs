@@ -124,6 +124,130 @@ public class VectorEffectTests
         Renderers.Words(pdf).Should().ContainSingle().Which.Should().Equal("faded", "words");
     }
 
+    /// <summary>
+    /// The colours are what the formulas of CSS Compositing make of #c06030 over #4080c0. A PDF has no
+    /// plus-lighter, so that one is painted over what is beneath it.
+    /// </summary>
+    [Test]
+    [Arguments(Readers.Pdfium, "multiply", 48, 48, 36)]
+    [Arguments(Readers.Ghostscript, "multiply", 48, 48, 36)]
+    [Arguments(Readers.Pdfium, "screen", 208, 176, 204)]
+    [Arguments(Readers.Ghostscript, "screen", 208, 176, 204)]
+    [Arguments(Readers.Pdfium, "overlay", 96, 97, 153)]
+    [Arguments(Readers.Ghostscript, "overlay", 96, 97, 153)]
+    [Arguments(Readers.Pdfium, "darken", 64, 96, 48)]
+    [Arguments(Readers.Ghostscript, "darken", 64, 96, 48)]
+    [Arguments(Readers.Pdfium, "lighten", 192, 128, 192)]
+    [Arguments(Readers.Ghostscript, "lighten", 192, 128, 192)]
+    [Arguments(Readers.Pdfium, "color-dodge", 255, 205, 237)]
+    [Arguments(Readers.Ghostscript, "color-dodge", 255, 205, 237)]
+    [Arguments(Readers.Pdfium, "color-burn", 1, 0, 0)]
+    [Arguments(Readers.Ghostscript, "color-burn", 1, 0, 0)]
+    [Arguments(Readers.Pdfium, "hard-light", 161, 96, 72)]
+    [Arguments(Readers.Ghostscript, "hard-light", 161, 96, 72)]
+    [Arguments(Readers.Pdfium, "soft-light", 96, 112, 162)]
+    [Arguments(Readers.Ghostscript, "soft-light", 96, 112, 162)]
+    [Arguments(Readers.Pdfium, "difference", 128, 32, 144)]
+    [Arguments(Readers.Ghostscript, "difference", 128, 32, 144)]
+    [Arguments(Readers.Pdfium, "exclusion", 160, 128, 168)]
+    [Arguments(Readers.Ghostscript, "exclusion", 160, 128, 168)]
+    [Arguments(Readers.Pdfium, "hue", 180, 95, 52)]
+    [Arguments(Readers.Ghostscript, "hue", 180, 95, 52)]
+    [Arguments(Readers.Pdfium, "saturation", 58, 130, 202)]
+    [Arguments(Readers.Ghostscript, "saturation", 58, 130, 202)]
+    [Arguments(Readers.Pdfium, "color", 188, 92, 44)]
+    [Arguments(Readers.Ghostscript, "color", 188, 92, 44)]
+    [Arguments(Readers.Pdfium, "luminosity", 68, 132, 196)]
+    [Arguments(Readers.Ghostscript, "luminosity", 68, 132, 196)]
+    [Arguments(Readers.Pdfium, "plus-lighter", 192, 96, 48)]
+    [Arguments(Readers.Ghostscript, "plus-lighter", 192, 96, 48)]
+    public async Task A_blend_mode_mixes_two_colours_as_CSS_says(string reader, string mode, int red, int green, int blue)
+    {
+        var html = Box("background: #4080c0", $"""<div style="height: 25pt; background: #c06030; mix-blend-mode: {mode}"></div>""");
+
+        var page = await PageOfShapesAsync(reader, html);
+
+        page.At(90, 50).ShouldBeNear((red, green, blue), $"the child is #c06030 over #4080c0 in {mode}");
+        page.At(90, 80).ShouldBeNear((64, 128, 192), "the mode ends with the child");
+    }
+
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task A_radial_gradient_of_no_size_is_its_last_colour(string reader)
+    {
+        var page = await PageOfShapesAsync(reader, Box("background: radial-gradient(circle closest-side at left, #f00, #00f)"));
+
+        page.At(90, 65).ShouldBeNear((0, 0, 255), "the nearest side is no distance from the middle, so all of the box is beyond the circle");
+    }
+
+    /// <summary>The filter lays a yellow box 100 points by 40 over a copy of it, or a cyan flood, 30 points to the right.</summary>
+    [Test]
+    [Arguments(Readers.Pdfium, """<feFlood flood-color="#0ff" result="b"/><feBlend in="SourceGraphic" in2="b" mode="multiply"/>""", "0,255,0", "0,255,0", "0,255,255")]
+    [Arguments(Readers.Ghostscript, """<feFlood flood-color="#0ff" result="b"/><feBlend in="SourceGraphic" in2="b" mode="multiply"/>""", "0,255,0", "0,255,0", "0,255,255")]
+    [Arguments(Readers.Pdfium, """<feOffset dx="30" result="b"/><feComposite in="SourceGraphic" in2="b" operator="out"/>""", "255,255,0", "255,255,255", "255,255,255")]
+    [Arguments(Readers.Ghostscript, """<feOffset dx="30" result="b"/><feComposite in="SourceGraphic" in2="b" operator="out"/>""", "255,255,0", "255,255,255", "255,255,255")]
+    [Arguments(Readers.Pdfium, """<feOffset dx="30" result="b"/><feComposite in="SourceGraphic" in2="b" operator="xor"/>""", "255,255,0", "255,255,255", "255,255,0")]
+    [Arguments(Readers.Ghostscript, """<feOffset dx="30" result="b"/><feComposite in="SourceGraphic" in2="b" operator="xor"/>""", "255,255,0", "255,255,255", "255,255,0")]
+    [Arguments(Readers.Pdfium, """<feColorMatrix values="0 0 0 0 1  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 0"/>""", "255,128,128", "255,128,128", "255,255,255")]
+    [Arguments(Readers.Ghostscript, """<feColorMatrix values="0 0 0 0 1  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 0"/>""", "255,128,128", "255,128,128", "255,255,255")]
+    public async Task A_filter_of_an_SVG_is_drawn_as_shapes(string reader, string filter, string left, string middle, string right)
+    {
+        var html = Box("", $"""
+            <svg width="100pt" height="50pt" viewBox="0 0 150 75" style="display: block">
+            <filter id="f" x="0" y="0" width="1.3" height="1">{filter}</filter><rect width="100" height="40" fill="#ff0" filter="url(#f)"/></svg>
+            """);
+
+        var page = await PageOfShapesAsync(reader, html);
+
+        page.At(50, 53).ShouldBeNear(Colour(left), "this is the part only the box covers");
+        page.At(80, 53).ShouldBeNear(Colour(middle), "this is the part both cover");
+        page.At(116, 53).ShouldBeNear(Colour(right), "this is the part beyond the box");
+
+        static (int, int, int) Colour(string text) => text.Split(',').Select(int.Parse).ToArray() is [var red, var green, var blue] ? (red, green, blue) : default;
+    }
+
+    /// <summary>
+    /// The box is half clear red in an invert, in a mask that hides nothing, in a move of 20 points
+    /// across and 10 down. Painted twice, it would be darker than half clear.
+    /// </summary>
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task Effects_inside_each_other_each_apply_once_and_end_with_their_element(string reader)
+    {
+        const string Html = """
+            <style>body { margin: 0; font: 12pt 'Liberation Sans' } .box { width: 100pt; height: 50pt }</style>
+            <div style="transform: translate(20pt, 10pt)"><div style="mask-image: linear-gradient(#000, #000)"><div style="filter: invert(1)">
+            <div class="box" style="opacity: .5; background: #f00">Nested</div></div></div></div>
+            <div class="box" style="background: #804020">After</div>
+            """;
+
+        var page = await PageOfShapesAsync(reader, Html);
+
+        page.At(145, 85).ShouldBeNear((128, 255, 255), "the moved box is the inverse of red, half clear over the white page");
+        page.At(50, 75).Should().Be((255, 255, 255), "the box has moved away from here");
+        page.At(50, 130).ShouldBeNear((128, 64, 32), "the next element is neither moved, masked, inverted nor faded");
+        Renderers.Words(await Renderers.RenderAsync(Html)).Should().ContainSingle().Which.Should().BeEquivalentTo("Nested", "After");
+    }
+
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task An_effect_across_a_page_break_applies_once_on_each_page(string reader)
+    {
+        const string Html = """
+            <style>@page { size: 200pt 100pt; margin: 20pt } body { margin: 0; font: 12pt 'Liberation Sans' } p { margin: 0; height: 60pt }</style>
+            <div style="opacity: .5; background: #f00"><p>one</p><p>two</p></div>
+            """;
+
+        var pdf = await Renderers.RenderAsync(Html);
+
+        var pages = Readers.Render(reader, pdf, dpi: 72);
+        pages.Should().HaveCount(2).And.AllSatisfy(page => page.At(150, 60).ShouldBeNear((255, 128, 128), "the box is half clear on both pages"));
+        Renderers.Words(pdf).SelectMany(words => words).Should().Equal("one", "two");
+    }
+
     private static string Box(string style, string content = "") =>
         $"""<style>body {"{ margin: 0 }"}</style><div style="width: 100pt; height: 50pt; {style}">{content}</div>""";
 

@@ -124,6 +124,8 @@ internal sealed partial class PdfCanvas
         SolidBrush solid => new XSolidBrush(ToXColor(solid.PaintColor)),
         LinearGradientBrush { Stops.Count: > 0 } linear => ToXBrush(linear),
         RadialGradientBrush { Stops.Count: > 0, RadiusX: > 0, RadiusY: > 0 } radial => ToXBrush(radial),
+        // CSS: an ending shape of no size is all beyond its edge, so it is the colour of the last stop.
+        RadialGradientBrush { Stops: [.., var last] } => new XSolidBrush(ToXColor(last.PaintColor)),
         _ => null,
     };
 

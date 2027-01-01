@@ -67,11 +67,16 @@ internal sealed partial class PdfCanvas
     /// made opaque with its colours kept. Over black, each colour of the tile is multiplied by how
     /// opaque the tile is there. Colour dodge with how clear it is divides by the same again.
     /// </para>
+    /// <para>
+    /// An SVG filter can also scale how opaque the tile is, which the group does. One that adds to it,
+    /// or takes it from the colours, is followed in its colours only.
+    /// </para>
     /// </summary>
     public override void DrawImageWithColorMatrix(Image image, Rect destRect, ColorMatrix matrix)
     {
         var bounds = ToXRect(destRect);
         var shape = RecordMask(image, destRect, XSoftMaskKind.Alpha);
+        using (graphics.BeginTransparencyGroup(bounds, Math.Clamp(matrix.Linear.M44, 0, 1)))
         using (graphics.ApplySoftMask(shape))
         {
             graphics.DrawRectangle(XBrushes.Black, bounds);
@@ -120,8 +125,26 @@ internal sealed partial class PdfCanvas
     }
 
     /// <summary>
-    /// A PDF has the sixteen blend modes of CSS, under the same names. The engine's other modes add
-    /// colours or cut one shape by another, which a PDF cannot do, so they paint as normal.
+    /// The engine's other modes add colours or cut one shape by another, which a PDF cannot do, so
+    /// they paint as normal.
     /// </summary>
-    private static XBlendMode ToXBlendMode(PaintBlendMode mode) => Enum.TryParse<XBlendMode>(mode.ToString(), out var named) ? named : XBlendMode.Normal;
+    private static XBlendMode ToXBlendMode(PaintBlendMode mode) => mode switch
+    {
+        PaintBlendMode.Multiply => XBlendMode.Multiply,
+        PaintBlendMode.Screen => XBlendMode.Screen,
+        PaintBlendMode.Overlay => XBlendMode.Overlay,
+        PaintBlendMode.Darken => XBlendMode.Darken,
+        PaintBlendMode.Lighten => XBlendMode.Lighten,
+        PaintBlendMode.ColorDodge => XBlendMode.ColorDodge,
+        PaintBlendMode.ColorBurn => XBlendMode.ColorBurn,
+        PaintBlendMode.HardLight => XBlendMode.HardLight,
+        PaintBlendMode.SoftLight => XBlendMode.SoftLight,
+        PaintBlendMode.Difference => XBlendMode.Difference,
+        PaintBlendMode.Exclusion => XBlendMode.Exclusion,
+        PaintBlendMode.Hue => XBlendMode.Hue,
+        PaintBlendMode.Saturation => XBlendMode.Saturation,
+        PaintBlendMode.Color => XBlendMode.Color,
+        PaintBlendMode.Luminosity => XBlendMode.Luminosity,
+        _ => XBlendMode.Normal,
+    };
 }

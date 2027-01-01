@@ -5,7 +5,6 @@
       "tests": 5969,
       "engine": 4489,
       "enginePrint": 3616,
-      "shortfall": "The engine's own runner rounds boxes and borders to whole CSS pixels, and the package does not (SnapBoxDecorationsToCssPixels, SnapBorderWidthsToCssPixels). The engine then draws an image at a whole point, up to a point from its box. With both switched on here, 921 of the 1017 tests that only the engine passes pass too. Of the other 96, 49 pass in the engine's own print, and in most of those text that the page and its reference divide into different runs has different grey edges in a PDF. The engine's print fails 47, among them 19 of the width of replaced elements, four of root backgrounds and three of @media.",
       "passing": [
         "css/CSS2/abspos/abspos-containing-block-initial-004a.xht",
         "css/CSS2/abspos/abspos-containing-block-initial-004b.xht",
@@ -6410,7 +6409,7 @@
       "tests": 422,
       "engine": 124,
       "enginePrint": 115,
-      "shortfall": "Nine tests. Two pass where boxes are rounded to whole CSS pixels. The engine's own print fails five of image-set. The package fails two more: image-set-type-first-match-rendering takes the second of two equal images, and gradients-with-transparent is 5 levels of 256 away. Two tests of image-orientation are in noGlyph: a frame whose address is an image shows the bytes of the image as text.",
+      "shortfall": "Eight tests. One passes where boxes are rounded to whole CSS pixels. The engine's own print fails five of image-set. The package fails two more: image-set-type-first-match-rendering takes the second of two equal images, and gradients-with-transparent is 5 levels of 256 away. Two tests of image-orientation are in noGlyph: a frame whose address is an image shows the bytes of the image as text.",
       "passing": [
         "css/css-images/color-stop-currentcolor.html",
         "css/css-images/conic-gradient-angle-negative.html",
@@ -6887,7 +6886,6 @@
       "tests": 529,
       "engine": 257,
       "enginePrint": 200,
-      "shortfall": "The engine's own runner rounds boxes and borders to whole CSS pixels, and the package does not (SnapBoxDecorationsToCssPixels, SnapBorderWidthsToCssPixels). The engine then draws an image at a whole point, up to a point from its box. With both switched on here, 55 of the 57 tests that only the engine passes pass too. The engine's own print fails the other two, which need scrollbars.",
       "passing": [
         "css/css-sizing/abspos-auto-sizing-fit-content-percentage-001.html",
         "css/css-sizing/abspos-auto-sizing-fit-content-percentage-002.html",
@@ -7247,7 +7245,7 @@
       "tests": 1441,
       "engine": 608,
       "enginePrint": 603,
-      "shortfall": "16 tests. Four pass where boxes are rounded to whole CSS pixels. In the other twelve, text that the page and its reference divide into different runs has different grey edges in a PDF, or the glyphs of a line are a fraction of a pixel away.",
+      "shortfall": "14 tests. Two pass where boxes are rounded to whole CSS pixels. In the other twelve, text that the page and its reference divide into different runs has different grey edges in a PDF, or the glyphs of a line are a fraction of a pixel away.",
       "passing": [
         "css/css-text/bidi/bidi-tab-001.html",
         "css/css-text/boundary-shaping/boundary-shaping-007.html",

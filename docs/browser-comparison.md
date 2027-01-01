@@ -8,7 +8,7 @@ This compares ten documents page by page. Microsoft Edge and this package print 
 dotnet run --project src/PdfPinata.Html.BrowserComparison -c Release
 ```
 
-It takes 20 to 50 seconds, and up to four browsers run at once. It writes to `artifacts/browser-comparison`, which git ignores:
+It takes 20 to 60 seconds, and up to four browsers run at once. It writes to `artifacts/browser-comparison`, which git ignores:
 
 - `report.md` has the tables, the fonts of each PDF, and the words that only one of the two pages has.
 - `<document>-<page>.png` shows the page four times: the browser, the package, PeachPDF, and the pixels that differ between the first two, in red.
@@ -59,7 +59,7 @@ We have not reported these to PeachPDF yet. Each small document is ready to go w
 
 Four more faults showed in the small documents, and not in the ten:
 
-- **The number of a footnote is not raised.** It is as large as the text, and on the same line, as in "Default1". In 08 the number is missing, so this shows there only when difference 2 is avoided. The engine's style asks for the superscript figures of the font (`font-variant-position: super`). Liberation Sans has them for 4 to 9 under that feature, and not for 1, 2 and 3. So the number 4 is raised, and 14 is raised only in part. CSS says to make all the figures of a run from the ordinary ones when one is missing. The engine asks only whether the font has the feature at all (`DerivedStyle.ActualFontVariantPosition`). Edge draws the same plain 1 for `font-variant-position: super` in ordinary text, as the second line of the small document shows, so the two share this fault. `vertical-align: super` on `::footnote-call` does not raise the number. `footnote-number-not-raised`. *To avoid it:* `::footnote-call { font-variant-position: normal; font-size: 65%; position: relative; top: -4pt }`.
+- **The number of a footnote is not raised.** It is as large as the text, and on the same line, as in "footnote1". In 08 the number is missing, so this shows there only when difference 2 is avoided. The engine's style asks for the superscript figures of the font (`font-variant-position: super`). Liberation Sans has them for 4 to 9 under that feature, and not for 1, 2 and 3. So the number 4 is raised, and 14 is raised only in part. CSS says to make all the figures of a run from the ordinary ones when one is missing. The engine asks only whether the font has the feature at all (`DerivedStyle.ActualFontVariantPosition`). Edge draws the same plain 1 for `font-variant-position: super` in ordinary text, as the second line of the small document shows, so the two share this fault. `footnote-number-not-raised`. `vertical-align: super` on `::footnote-call` does not raise the number. *To avoid it:* `::footnote-call { font-variant-position: normal; font-size: 65%; position: relative; top: -4pt }`. Edge prints no footnotes, so a test shows these two and the small document does not: `EngineFaultTests`.
 - **The centre of a radial gradient is ignored if it is a length or 0.** `circle at 0 0` and `circle at 20pt 10pt` are drawn from the centre of the box, and `at left 10pt top 10pt` loses its two lengths. The engine reads only keywords and percentages there, and it takes `0%` for a length too. `radial-gradient-position`. *To avoid it, use `left top`, or percentages other than `0%`.*
 - **A mask does not hide a child that has an opacity or a filter of its own.** `mask-opacity`.
 - **An inline block with no visible text is cut in two by the end of a page.** The browser moves it whole to the next page. `empty-box-cut`. *To avoid it, put `break-inside: avoid` on the paragraph around it.*
@@ -125,7 +125,7 @@ To avoid it, force the break before the box that moves, with `break-before: page
 
 ## What the comparison rests on
 
-- Five of the documents are the ones the tests use. The other five are the trial's ([PdfPinata issue 700](https://github.com/PinataLabs/PdfPinata/issues/700)). Their page headers name Liberation Sans, where the trial's named no font and each renderer chose its own.
+- Five of the documents are the ones the tests use. The other five are the trial's ([PdfPinata issue 700](https://github.com/PinataLabs/PdfPinata/issues/700)). Their page headers name Liberation Sans, where the trial's named no font and each renderer chose its own. The running header of 05 and of 10 is set from fixed text, where the trial's took the text of the heading with `content()`. The package prints the same pages either way.
 - The browser gets the test fonts as `@font-face` rules with the same bytes. The report lists the fonts in each PDF, and both have the same faces for every document. Each glyph outline in the font files that the two PDFs hold is an outline of the same test font. Edge writes Source Code Pro and the simulated bold of Noto Sans Arabic as Type 3 fonts, which hold no font file to check. Neither font is installed on the machine that ran this, so Edge had them only from the rule.
 - We looked at all 26 pages, in both.
 - We ran it on Windows with Edge only.

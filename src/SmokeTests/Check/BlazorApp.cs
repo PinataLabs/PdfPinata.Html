@@ -7,7 +7,6 @@ namespace PdfPinata.Html.SmokeTests;
 
 internal static class BlazorApp
 {
-    /// <summary>Serves a published app, has its page render the document, and saves what the browser downloads.</summary>
     public static async Task DownloadAsync(string wwwroot, string file)
     {
         await using var server = Serve(Path.GetFullPath(wwwroot));

@@ -3,11 +3,14 @@ using AwesomeAssertions.Execution;
 using PdfPinata.Html.SmokeTests;
 using PdfPinata.Html.Tests.Support;
 
-// Check <pdf>            checks the sample document that a program wrote.
-// Check <pdf> <wwwroot>  first has the published Blazor app in that folder write it, in a headless browser.
-var file = args[0];
-if (args.Length > 1)
-    await BlazorApp.DownloadAsync(args[1], file);
+var (file, blazorApp) = args switch
+{
+    [var checkedFile] => (checkedFile, (string?)null),
+    [var downloadedFile, var wwwroot] => (downloadedFile, wwwroot),
+    _ => throw new ArgumentException("Usage: Check <pdf> [<wwwroot of the published Blazor app>]"),
+};
+if (blazorApp is not null)
+    await BlazorApp.DownloadAsync(blazorApp, file);
 
 const int Dpi = 108;
 var pdf = File.ReadAllBytes(file);
@@ -15,7 +18,6 @@ var text = Pdfium.Text(pdf);
 var fonts = PdfFonts.In(pdf);
 var images = SavedPdf.Images(pdf);
 var pages = Pdfium.Render(pdf, Dpi);
-// This program is an ordinary build, so its own pages show what trimming or compiling took away.
 var ordinaryPages = Pdfium.Render(await SampleDocument.RenderAsync(), Dpi);
 
 Console.WriteLine($"{file}: {pdf.Length:N0} bytes, {pages.Count} pages, fonts {string.Join(" and ", fonts)}, images {string.Join(" and ", images)}");
@@ -27,7 +29,9 @@ using (new AssertionScope())
     text[^1].Should().ContainAll("Page 2 of 2", "The second page.");
 
     fonts.Should().Equal("Liberation Sans", "Source Code Pro");
-    images.Should().HaveCount(2).And.Contain((128, 128), "the second page has a PNG of this size, and the blur is the other image");
+    images.Should().HaveCount(5, "they are a PNG, a JPEG, a GIF, a WebP and the blur, whose size the engine chooses");
+    images.Should().Contain([(128, 128), (478, 441)], "the PNG and the JPEG have these sizes");
+    images.Where(size => size == (8, 8)).Should().HaveCount(2, "the GIF and the WebP have this size");
 
     foreach (var (part, page, colour) in new (string, int, (byte, byte, byte))[]
     {

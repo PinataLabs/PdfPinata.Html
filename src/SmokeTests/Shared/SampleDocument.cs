@@ -2,10 +2,6 @@ using PdfPinata.Pdf;
 
 namespace PdfPinata.Html.SmokeTests;
 
-/// <summary>
-/// The document that each smoke test renders. It uses a part of everything the engine finds its own
-/// way to, such as image decoders, font formats and filters, which a trimmed build could have lost.
-/// </summary>
 internal static class SampleDocument
 {
     private const string Html = """
@@ -38,6 +34,9 @@ internal static class SampleDocument
         <div class="second">
         <p>The second page.</p>
         <img src="data:image/png;base64,{{image}}" alt="" width="200">
+        <img src="data:image/jpeg;base64,{{jpeg}}" alt="" width="80">
+        <img src="data:image/gif;base64,{{gif}}" alt="" width="40">
+        <img src="data:image/webp;base64,{{webp}}" alt="" width="40">
         <svg width="100" height="60"><circle cx="30" cy="30" r="25" fill="#ffaa00"/></svg>
         </div>
         </body>
@@ -50,7 +49,10 @@ internal static class SampleDocument
         options.Fonts.Add(Resource("LiberationSans-Regular.ttf"));
         var html = Html
             .Replace("{{font}}", Convert.ToBase64String(Resource("SourceCodePro-Regular.otf")))
-            .Replace("{{image}}", Convert.ToBase64String(Resource("image.png")));
+            .Replace("{{image}}", Convert.ToBase64String(Resource("image.png")))
+            .Replace("{{jpeg}}", Convert.ToBase64String(Resource("image.jpg")))
+            .Replace("{{gif}}", Convert.ToBase64String(Resource("image.gif")))
+            .Replace("{{webp}}", Convert.ToBase64String(Resource("image.webp")));
 
         var document = new PdfDocument();
         await new HtmlDocumentRenderer(options).RenderAsync(html, document);

@@ -33,6 +33,9 @@ internal sealed partial class NestingGuard
     private long _mostSiblings;
     private int _deepestHtml, _deepestSvg, _uses, _references, _primitives, _embedded;
 
+    /// <summary>The pages of frames and the SVG images found inside what was checked. The engine reads most of them without asking its host.</summary>
+    public Queue<string> EmbeddedTexts { get; } = [];
+
     public bool HasFrames { get; private set; }
 
     /// <summary>
@@ -57,8 +60,12 @@ internal sealed partial class NestingGuard
         while (frames.TryDequeue(out var frame))
         {
             foreach (var (inner, bases) in Walk(frame.Html, frame.Bases))
-                if (frame.Depth < DeepestFrame)
-                    frames.Enqueue((inner, bases, frame.Depth + 1));
+            {
+                if (frame.Depth == DeepestFrame)
+                    continue;
+                frames.Enqueue((inner, bases, frame.Depth + 1));
+                EmbeddedTexts.Enqueue(inner);
+            }
         }
     }
 
@@ -91,7 +98,7 @@ internal sealed partial class NestingGuard
                     if (!DataUri.TryDecode(reader.Value, out var type, out var content))
                         CheckValue(reader.Value);
                     else if (type.Contains("svg", StringComparison.OrdinalIgnoreCase) && depth < DeepestImage)
-                        CheckSvg(content, depth + 1);
+                        CheckEmbeddedSvg(content, depth + 1);
                 }
             }
             return true;
@@ -140,7 +147,7 @@ internal sealed partial class NestingGuard
                     if (!attribute.Value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                         CheckValue(attribute.Value);
                     else if (element.LocalName != "img" && DataUri.TryDecode(attribute.Value, out var type, out var image) && type.Contains("svg", StringComparison.OrdinalIgnoreCase))
-                        CheckSvg(image);
+                        CheckEmbeddedSvg(image, depth: 0);
                 }
                 if (element.Content is { } template)
                     toWalk.Push((template, at.Siblings + 1, depth, svgDepth));
@@ -174,6 +181,12 @@ internal sealed partial class NestingGuard
             }
         }
         return frames;
+    }
+
+    private void CheckEmbeddedSvg(byte[] svg, int depth)
+    {
+        EmbeddedTexts.Enqueue(Encoding.UTF8.GetString(svg));
+        CheckSvg(svg, depth);
     }
 
     private static Uri? Resolve(Uri start, string address)

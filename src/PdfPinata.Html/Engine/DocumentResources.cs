@@ -31,8 +31,11 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     private long _pixels;
     private long _picturePixels;
 
-    /// <summary>Is given the text of each style sheet, SVG image and frame that is loaded, and whether it is a style sheet.</summary>
+    /// <summary>Is given the text of each style sheet, SVG image and frame that is loaded, and whether it is a style sheet. Of what is inside them, see <see cref="EmbeddedTexts"/>.</summary>
     public Action<string, bool>? TextLoaded { get; set; }
+
+    /// <summary>The pages of frames and the SVG images inside the HTML and what was loaded, until they are taken out.</summary>
+    public Queue<string> EmbeddedTexts => nesting.EmbeddedTexts;
 
     public Uri BaseAddress => rules.BaseAddress ?? NoBase;
 

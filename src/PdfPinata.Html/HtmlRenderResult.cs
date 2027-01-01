@@ -24,7 +24,9 @@ public sealed class HtmlRenderResult
     /// <remarks>
     /// A page header or footer cannot take its font from a <c>var()</c>. Where this changes its font,
     /// the <c>var()</c> is listed too, as in <c>var(--brand)</c>. This and the families it stands for
-    /// can be listed for an <c>@page</c> rule that no page uses.
+    /// can be listed for an <c>@page</c> rule that no page uses. In HTML with a frame, a container
+    /// query or an SVG image, the default family of the platform, such as Segoe UI on Windows, can be
+    /// listed where the HTML names it and no text asks for it.
     /// </remarks>
     public IReadOnlyList<string> MissingFontFamilies { get; }
 

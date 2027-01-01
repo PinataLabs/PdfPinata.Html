@@ -61,7 +61,7 @@ internal sealed class PdfRenderContext : RenderContext
     private readonly List<WebFace> _unreadable = [];
     private readonly NamedFamilies _named = new();
     private (string[] Families, string? Variable)[]? _marginBoxLists;
-    private bool? _platformDefaultMayHaveANext;
+    private (string? Family, bool MayBeThere)? _nextOfThePlatformDefault;
     private int _questionsOfThePlatformDefault;
     private bool _svgTextNamesThePlatformDefault;
     private bool _marginBoxHasStandIn;
@@ -129,7 +129,8 @@ internal sealed class PdfRenderContext : RenderContext
                 continue;
             foreach (var family in families)
                 Note(family);
-            if (families.FirstOrDefault(Has) is { } passedOver && !passedOver.Equals(Fallback, StringComparison.OrdinalIgnoreCase) && !_missing.Contains(variable))
+            var passedOver = families.FirstOrDefault(Has);
+            if ((families.Length == 0 || passedOver is not null && !passedOver.Equals(Fallback, StringComparison.OrdinalIgnoreCase)) && !_missing.Contains(variable))
                 _missing.Add(variable);
         }
     }
@@ -201,7 +202,7 @@ internal sealed class PdfRenderContext : RenderContext
         if (IsNamedAndMissing(family))
             return null!;
         var font = _typefaces.GetFont(NameInFontSet(Standing(family)), size, style, weight, stretch, obliqueSkewSinus, variations)!;
-        return family == PlatformDefaultStandIn ? new StandInFont(font, () => PlatformDefaultMayHaveANext) : font;
+        return family == PlatformDefaultStandIn ? new StandInFont(font, () => NextOfThePlatformDefault.MayBeThere) : font;
     }
 
     protected override Font CreateFontInt(FontFamily family, double size, PaintFontStyle style, double weight = 400, double stretch = 100,
@@ -221,7 +222,8 @@ internal sealed class PdfRenderContext : RenderContext
 
     protected override Font? CreateSystemFallbackFontForCodepointInt(double size, PaintFontStyle style, double weight, double stretch,
         double? obliqueSkewSinus, Rune codepoint, EmojiPresentation presentation, string? variations) =>
-        _fonts.UseSystemFonts
+        // A machine that has fonts has the default family. Without them, the engine would take any font of this document.
+        _fonts.UseSystemFonts && Has(FontDefaults.DefaultFamily)
             ? _typefaces.GetSystemFallbackFontForCodepoint(size, style, codepoint, weight, stretch, obliqueSkewSinus, presentation, variations)
             : _families.Prepend(Fallback)
                 .Select(family => _typefaces.GetFontForCodepoint(NameInFontSet(family), size, style, codepoint, weight, stretch, obliqueSkewSinus, variations))
@@ -263,8 +265,15 @@ internal sealed class PdfRenderContext : RenderContext
 
     private void ReadText(string text, bool isStyleSheet)
     {
-        (_marginBoxLists, _platformDefaultMayHaveANext) = (null, null);
-        foreach (var name in _named.Read(text, isStyleSheet))
+        (_marginBoxLists, _nextOfThePlatformDefault) = (null, null);
+        MapNames(_named.Read(text, isStyleSheet));
+        while (_resources.EmbeddedTexts.TryDequeue(out var embedded))
+            MapNames(_named.Read(embedded, isStyleSheet: false));
+    }
+
+    private void MapNames(IEnumerable<string> names)
+    {
+        foreach (var name in names)
         {
             if (name.Length > 0 && !IsPlatformDefault(name) && !GenericFamilies.Contains(name))
                 AddFontFamilyMapping(name, NamedStandIn + name);
@@ -288,6 +297,7 @@ internal sealed class PdfRenderContext : RenderContext
         if (IsAdded(family))
             return;
         _families.Add(family);
+        _nextOfThePlatformDefault = null;
         AddFontFamily(new Family(family));
     }
 
@@ -314,17 +324,15 @@ internal sealed class PdfRenderContext : RenderContext
     /// The engine does not say for which list it asks, so where two go on to different families, the
     /// first counts. For SVG text that matters only to the spaces: see <see cref="StandInFont"/>.
     /// </summary>
-    private string? AfterPlatformDefault
-    {
-        get
-        {
-            var ofMarginBoxes = MarginBoxLists.Select(list => list.Families.SkipWhile(family => !IsPlatformDefault(family))).Where(families => families.Any()).ToArray();
-            var lists = ofMarginBoxes.Length > 0 ? ofMarginBoxes : _named.HasSvgText ? _named.ListsAfter(FontDefaults.DefaultFamily) : [];
-            return lists.Select(families => families.FirstOrDefault(Has)).FirstOrDefault(family => family is not null);
-        }
-    }
+    private (string? Family, bool MayBeThere) NextOfThePlatformDefault => _nextOfThePlatformDefault ??= FindNextOfThePlatformDefault();
 
-    private bool PlatformDefaultMayHaveANext => _platformDefaultMayHaveANext ??= (_named.HasSvgText && _named.Name(FontDefaults.DefaultFamily)) || AfterPlatformDefault is not null;
+    private (string? Family, bool MayBeThere) FindNextOfThePlatformDefault()
+    {
+        var ofMarginBoxes = MarginBoxLists.Select(list => list.Families.SkipWhile(family => !IsPlatformDefault(family))).Where(families => families.Any()).ToArray();
+        var lists = ofMarginBoxes.Length > 0 ? ofMarginBoxes : _named.HasSvgText ? _named.ListsAfter(FontDefaults.DefaultFamily) : [];
+        var next = lists.Select(families => families.FirstOrDefault(Has)).FirstOrDefault(family => family is not null);
+        return (next, next is not null || (_named.HasSvgText && _named.Name(FontDefaults.DefaultFamily)));
+    }
 
     /// <summary>The family whose fonts are used when one of this name is asked for.</summary>
     private string Standing(string family)
@@ -332,7 +340,7 @@ internal sealed class PdfRenderContext : RenderContext
         var chosenTakesThePlaceOfThePlatformDefault = _fonts.FallbackFamily is not null && !IsAdded(family)
             && IsPlatformDefault(family);
         if (family == PlatformDefaultStandIn)
-            return AfterPlatformDefault ?? Fallback;
+            return NextOfThePlatformDefault.Family ?? Fallback;
         return family == UnnamedFamily || chosenTakesThePlaceOfThePlatformDefault ? Fallback : family;
     }
 

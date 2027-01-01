@@ -20,6 +20,8 @@ internal sealed partial class NamedFamilies
 
     private readonly List<string[][]> _lists = [];
     private readonly List<string> _marginBoxDeclarations = [];
+    private readonly Dictionary<string, string[]> _familiesByDeclarations = [];
+    private readonly Queue<string> _sheetsWithCustomProperties = [];
     private readonly Dictionary<string, string> _customProperties = [];
 
     /// <summary>Whether there is SVG text, as far as the text shows.</summary>
@@ -49,11 +51,12 @@ internal sealed partial class NamedFamilies
     /// The lists that the <c>@page</c> rules name for page margin boxes. The public object model of
     /// the engine's CSS has no margin boxes, so the rules are found here, and the engine reads the declarations in them.
     /// </summary>
+    /// <returns>Each list, and the <c>var()</c> in it. Where the <c>var()</c> cannot be worked out, the list is empty.</returns>
     public IEnumerable<(string[] Families, string? Variable)> MarginBoxLists() =>
-        from declarations in _marginBoxDeclarations
-        let variable = Variable().Match(declarations)
-        let families = FamiliesOf(Substitute(declarations))
-        where families.Length > 0
+        from declarations in _marginBoxDeclarations.Distinct()
+        let variable = FontValue().Matches(declarations).LastOrDefault() is { } font ? Variable().Match(font.Groups["value"].Value) : Match.Empty
+        let families = FamiliesOf(variable.Success ? Substitute(declarations) : declarations)
+        where families.Length > 0 || variable.Success
         select (families, variable.Success ? $"var({variable.Groups["name"].Value})" : null);
 
     private IEnumerable<string> Names(string text)
@@ -105,24 +108,54 @@ internal sealed partial class NamedFamilies
     {
         _marginBoxDeclarations.AddRange(PageOrMarginRule().Matches(css).Select(rule => rule.Groups["declarations"].Value)
             .Where(declarations => declarations.Contains("font", StringComparison.OrdinalIgnoreCase)));
-        foreach (Match rule in RootRule().Matches(css))
-        {
-            foreach (Match property in CustomProperty().Matches(rule.Groups["declarations"].Value))
-                _customProperties[property.Groups["name"].Value] = property.Groups["value"].Value.Trim();
-        }
+        if (css.Contains("--", StringComparison.Ordinal))
+            _sheetsWithCustomProperties.Enqueue(css);
     }
 
     private string Substitute(string declarations)
     {
+        // Few documents have a var() in a page rule, and only those need their style sheets read once more.
+        while (_sheetsWithCustomProperties.TryDequeue(out var css))
+        {
+            var sheet = new CssStyleSheet();
+            sheet.ReplaceSync(css);
+            ReadCustomProperties(sheet.CssRules);
+        }
+
         // A few properties that each name another one many times would make a text of any length.
-        const int deepest = 10, longest = 10_000;
-        for (var depth = 0; depth < deepest && declarations.Length < longest && Variable().IsMatch(declarations); depth++)
-            declarations = Variable().Replace(declarations, variable => _customProperties.GetValueOrDefault(variable.Groups["name"].Value)
-                ?? (variable.Groups["fallback"] is { Success: true } fallback ? fallback.Value : "var()"));
+        var room = LongestValue;
+        for (var depth = 0; depth < 10 && Variable().IsMatch(declarations); depth++)
+            declarations = Variable().Replace(declarations, variable =>
+            {
+                var value = _customProperties.GetValueOrDefault(variable.Groups["name"].Value)
+                    ?? (variable.Groups["fallback"] is { Success: true } fallback ? fallback.Value : null);
+                return value is null || (room -= value.Length) < 0 ? "var()" : value;
+            });
         return declarations;
     }
 
-    private static string[] FamiliesOf(string declarations)
+    /// <summary>Takes in the custom properties of the root element, which are those a page has. The last one counts.</summary>
+    private void ReadCustomProperties(IEnumerable<CssRule> rules)
+    {
+        foreach (var rule in rules)
+        {
+            if (rule is CssGroupingRule group && !(rule is CssMediaRule media && NotForPrint().IsMatch(media.ConditionText)))
+                ReadCustomProperties(group.CssRules);
+            if (rule is not CssStyleRule { Style: var style } styleRule || !RootSelector().IsMatch(styleRule.SelectorText))
+                continue;
+            foreach (var name in style.Where(name => name.StartsWith("--", StringComparison.Ordinal)))
+                _customProperties[name] = style.GetPropertyValue(name);
+        }
+    }
+
+    private string[] FamiliesOf(string declarations)
+    {
+        if (!_familiesByDeclarations.TryGetValue(declarations, out var families))
+            _familiesByDeclarations[declarations] = families = ReadFamilies(declarations);
+        return families;
+    }
+
+    private static string[] ReadFamilies(string declarations)
     {
         var sheet = new CssStyleSheet();
         sheet.ReplaceSync($"p {{ {declarations} }}");
@@ -146,12 +179,14 @@ internal sealed partial class NamedFamilies
     [GeneratedRegex("(?<=@(?:page\\b[^{};]*|(?:top|right|bottom|left)(?:-[a-z]+){1,2}\\s*))\\{(?<declarations>(?:\"[^\"]*\"|'[^']*'|[^{}@\"'])*)", RegexOptions.IgnoreCase)]
     private static partial Regex PageOrMarginRule();
 
-    // Of the custom properties, a page takes those of the root element.
-    [GeneratedRegex("(?::root|\\bhtml)\\b[^{}]*\\{(?<declarations>[^{}]*)", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
-    private static partial Regex RootRule();
+    [GeneratedRegex("(?:^|,)\\s*(?::root|html)\\s*(?:,|$)", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
+    private static partial Regex RootSelector();
 
-    [GeneratedRegex("(?<name>--[\\w-]+)\\s*:(?<value>[^;]*)", RegexOptions.NonBacktracking)]
-    private static partial Regex CustomProperty();
+    [GeneratedRegex("^(?:(?:only\\s+)?screen\\b|not\\s+(?:print|all)\\b)[^,]*$", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
+    private static partial Regex NotForPrint();
+
+    [GeneratedRegex("(?:^|[;\\s])font(?:-family)?\\s*:(?<value>[^;]*)", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
+    private static partial Regex FontValue();
 
     [GeneratedRegex("var\\(\\s*(?<name>--[\\w-]+)\\s*(?:,(?<fallback>[^()]*))?\\)", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex Variable();

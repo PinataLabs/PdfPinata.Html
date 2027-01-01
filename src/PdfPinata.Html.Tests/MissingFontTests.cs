@@ -17,6 +17,8 @@ public class MissingFontTests
 
     private const string SvgText = "<svg width='100' height='20'><text y='15'>letters</text></svg>";
 
+    private const string DrawingInData = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='20'%3E%3Ctext y='15' font-family%3D'{0}'%3Eletters%3C/text%3E%3C/svg%3E";
+
     /// <summary>What a document can name the family <c>{0}</c> in, for text that it shows.</summary>
     public static IEnumerable<Func<(string, string)>> Uses()
     {
@@ -39,6 +41,9 @@ public class MissingFontTests
             "<img src='https://example.com/drawing.svg'>",
             "<div style=\"height: 30px; background: url('https://example.com/drawing.svg')\"></div>",
             "<iframe srcdoc=\"<svg width='100' height='20'><text y='15' font-family='{0}'>letters</text></svg>\"></iframe>",
+            "<iframe src=\"data:text/html,%3Csvg width='100' height='20'%3E%3Ctext y='15' font-family%3D'{0}'%3Eletters%3C/text%3E%3C/svg%3E\"></iframe>",
+            "<svg width='100' height='20'><image width='100' height='20' href=\"" + DrawingInData + "\"/></svg>",
+            "<img src='https://example.com/holding-a-drawing.svg'>",
             "<style>@page {{ @top-left {{ content: 'letters'; font-family: '{0}', serif }} }}</style>",
             "<style>@page {{ font: 9pt '{0}'; @top-left {{ content: 'letters' }} }}</style>",
             "<style>:root {{ --stack: '{0}', serif }} @page {{ @top-left {{ content: 'letters'; font-family: var(--stack) }} }}</style>",
@@ -131,6 +136,54 @@ public class MissingFontTests
     }
 
     [Test]
+    [Arguments(":root { --accent: red } @page { @top-left { content: 'x'; color: var(--accent); font-family: 'Source Code Pro' } }")]
+    [Arguments("@page { @top-left { content: 'x'; font-family: var(--none); font-family: 'Source Code Pro' } }")]
+    public async Task A_page_header_that_gets_its_font_is_not_reported_for_a_var_that_is_not_in_its_font(string css)
+    {
+        var (missing, fonts) = await RenderAsync($"<style>{css}</style>");
+
+        missing.Should().BeEmpty();
+        fonts.Should().Equal(Second);
+    }
+
+    [Test]
+    [Arguments("@media screen { :root { --brand: Other } }")]
+    [Arguments("html.dark, .other :root { --brand: Other }")]
+    [Arguments("/* :root { --brand: Other } */ p { --brand: Other }")]
+    public async Task A_page_header_takes_its_var_from_the_root_as_it_is_printed(string other)
+    {
+        var (missing, _) = await RenderAsync(
+            $"<style>:root {{ --brand: 'Source Code Pro' }} {other} @page {{ @top-left {{ content: 'x'; font-family: var(--brand) }} }}</style>");
+
+        missing.Should().Equal("var(--brand)");
+    }
+
+    [Test]
+    public async Task A_page_header_whose_var_cannot_be_worked_out_is_reported_by_the_var()
+    {
+        foreach (var root in new[] { "", "html.dark { --brand: 'Source Code Pro' }", $":root {{ --brand: {new string('x', 100_000)} }}", ":root { --brand: var(--brand) }" })
+        {
+            var (missing, _) = await RenderAsync($"<style>{root} @page {{ @top-left {{ content: 'x'; font-family: var(--brand) }} }}</style>");
+
+            missing.Should().Equal(["var(--brand)"], root[..Math.Min(root.Length, 40)]);
+        }
+    }
+
+    /// <summary>On a machine with no fonts this took some other font of the options, and elsewhere it cannot fail.</summary>
+    [Test]
+    public async Task With_the_fonts_of_a_machine_that_has_none_text_takes_the_fallback_though_SVG_text_names_the_default_family()
+    {
+        var options = new HtmlRenderOptions { UseSystemFonts = true, FallbackFamily = Second };
+        foreach (var font in new[] { TestFonts.Own("Regular"), TestFonts.Read("SourceCodePro-Regular.otf"), TestFonts.Own("Regular", Third) })
+            options.Fonts.Add(font);
+
+        var pdf = await Renderers.RenderAsync($"<svg width='100' height='20'><text font-family='{FontDefaults.DefaultFamily}'></text></svg><p style='font-family: Other'>word</p>",
+            new HtmlDocumentRenderer(options));
+
+        PdfFonts.In(pdf).Should().Equal(Second);
+    }
+
+    [Test]
     [Arguments("<svg width='100' height='20'><text y='15' font-family=\"'{0}', 'Source Code Pro'\">two words</text></svg>")]
     [Arguments("<svg width='100' height='20'><text y='15' font-family=\"Nonesuch, '{0}', serif, 'Source Code Pro'\">two words</text></svg>")]
     [Arguments("<style>text {{ font: 9pt '{0}', Source Code Pro }}</style><svg width='100' height='20'><text y='15'>two words</text></svg>")]
@@ -183,6 +236,7 @@ public class MissingFontTests
             ["/importing.css"] = "@import 'linked.css';",
             ["/page.css"] = $"/* @page */ @page {{ @top-left {{ content: 'letters'; font-family: '{family}' }} }}",
             ["/importing-page.css"] = "@import 'page.css';",
+            ["/holding-a-drawing.svg"] = $"<svg xmlns='http://www.w3.org/2000/svg' width='100' height='20'><image width='100' height='20' href=\"{string.Format(DrawingInData, family)}\"/></svg>",
             ["/drawing.svg"] = $"<svg xmlns='http://www.w3.org/2000/svg' width='100' height='20'><text y='15' font-family=\"'{family}'\">letters</text></svg>",
         };
         var options = new HtmlRenderOptions

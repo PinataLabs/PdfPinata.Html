@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -10,7 +11,8 @@ namespace PdfPinata.Html.Engine;
 /// Refuses what would overflow the stack inside the engine, which ends the process. The engine limits
 /// the depth of HTML elements and checks the stack in some of its walks, but not in its reading of
 /// brackets, nested rules and long sums in CSS, its chains of sibling elements, or its walks over an SVG image.
-/// It reads all HTML and SVG on the way to the engine, so it also finds which SVG drawings are images and which are documents.
+/// It reads all HTML and SVG on the way to the engine, so it also finds which SVG drawings are images and which are documents,
+/// and holds the columns of a table to the number that HTML allows.
 /// </summary>
 /// <remarks>
 /// It does not work out how deep the engine will go, only how deep it could: each bracket is taken as
@@ -41,12 +43,6 @@ internal sealed partial class NestingGuard
     public bool HasFrames { get; private set; }
 
     /// <summary>
-    /// Whether a frame takes its page from an address. The engine does not say what it asks for a
-    /// resource for, so any style sheet can then be the page of a frame.
-    /// </summary>
-    public bool LoadsFrames { get; private set; }
-
-    /// <summary>
     /// How many pictures of effects, each in the one before, the engine could hold at once. Each
     /// element could be one, and an SVG can nest its elements again through what they refer to.
     /// </summary>
@@ -63,22 +59,28 @@ internal sealed partial class NestingGuard
 
     /// <summary>Checks a page, whose references the engine resolves against <paramref name="address"/>.</summary>
     /// <returns>
-    /// The page for the engine: the same string, unless an inline SVG drawing has an SVG image in a
-    /// <c>data:</c> URI that names other images. The engine reads that image itself, and would load them.
+    /// The page for the engine: the same string, unless it has something that the engine may not see.
+    /// That is more columns than HTML allows, a colour profile for SVG, or an inline SVG drawing with an
+    /// SVG image in a <c>data:</c> URI that names other images, which the engine would load.
     /// </returns>
-    /// <exception cref="InvalidOperationException">The engine could run out of stack.</exception>
+    /// <exception cref="InvalidOperationException">The engine could run out of stack, or the page is another one each time it is written.</exception>
     public string CheckHtml(string html, Uri address)
     {
+        const int mostPasses = 5;
         var (styleSheets, uses, references, primitives, texts) = (_styleSheets, _uses, _references, _primitives, EmbeddedTexts.Count);
-        var page = Walk(html, [address], 0);
-        if (ReferenceEquals(page, html))
-            return html;
+        for (var pass = 0; pass < mostPasses; pass++)
+        {
+            var page = Walk(html, [address], 0);
+            if (ReferenceEquals(page, html))
+                return html;
 
-        // Written and read again, a page can nest in another way than it did. What was taken out counts no more.
-        (_styleSheets, _uses, _references, _primitives) = (styleSheets, uses, references, primitives);
-        EmbeddedTexts.RemoveRange(texts, EmbeddedTexts.Count - texts);
-        Walk(page, [address], 0);
-        return page;
+            // Written and read again, malformed HTML can nest in another way than it did, and show an
+            // element that was text before. What was taken out counts no more.
+            html = page;
+            (_styleSheets, _uses, _references, _primitives) = (styleSheets, uses, references, primitives);
+            EmbeddedTexts.RemoveRange(texts, EmbeddedTexts.Count - texts);
+        }
+        throw new InvalidOperationException("The HTML cannot be rendered. It is malformed in a way that gives it other elements each time it is read.");
     }
 
     /// <exception cref="InvalidOperationException">The engine could run out of stack.</exception>
@@ -134,6 +136,7 @@ internal sealed partial class NestingGuard
         const string noShadow = "data-pdfpinata-";
         var (pages, addresses, documents, baseAddresses) = (new List<Attr>(), new List<Attr>(), new List<string>(), new List<string>());
         var replacements = new List<(Attr Attribute, string Value)>();
+        var unescaped = new List<CharacterData>();
         var deepest = 0;
         // A closed shadow tree cannot be reached once it is made, so its template is kept as one.
         // The parser keeps a carriage return, and the first line of a pre element would then not survive being written.
@@ -167,8 +170,11 @@ internal sealed partial class NestingGuard
                         baseAddresses.Add(attribute.Value);
 
                     // See SvgImage, which does the same for a drawing of its own.
-                    if (element.LocalName == "color-profile" && attribute.Name.EndsWith("href", StringComparison.Ordinal))
+                    if (element.LocalName == "color-profile" && attribute.Value.Length > 0 && attribute.Name.EndsWith("href", StringComparison.Ordinal))
                         replacements.Add((attribute, ""));
+                    // CSS can make a column or a cell of any element.
+                    else if (attribute.Name is "span" or "colspan" && ColumnsIn(attribute.Value) is var columns && columns != attribute.Value)
+                        replacements.Add((attribute, columns));
                     else if (!attribute.Value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                         CheckValue(attribute.Value);
                     else if (element.LocalName != "img" && DataUri.TryDecode(attribute.Value, out var type, out var image) && type.Contains("svg", StringComparison.OrdinalIgnoreCase))
@@ -184,6 +190,10 @@ internal sealed partial class NestingGuard
             else if (at.Node is CharacterData { ParentElement.LocalName: "style" } css)
             {
                 CheckStyleSheet(css.Data);
+            }
+            else if (at.Node is PeachBrackets.Dom.Text { ParentElement.LocalName: "noscript" } text)
+            {
+                unescaped.Add(text);
             }
 
             var siblings = at.Siblings;
@@ -209,9 +219,7 @@ internal sealed partial class NestingGuard
             {
                 // It reads the page out of a data: URI itself, and asks its host for every other address.
                 // An address that is not a data: URI can still become one, against a base that is.
-                if (resolved.Scheme != "data")
-                    LoadsFrames = true;
-                else if (DataUri.TryDecode(resolved.OriginalString, out var type, out var page) && WalkFrame(Encoding.UTF8.GetString(page), [resolved]) is { } changed)
+                if (resolved.Scheme == "data" && DataUri.TryDecode(resolved.OriginalString, out var type, out var page) && WalkFrame(Encoding.UTF8.GetString(page), [resolved]) is { } changed)
                     replacements.Add((attribute, $"data:{type};base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(changed))}"));
             }
         }
@@ -223,13 +231,17 @@ internal sealed partial class NestingGuard
             throw TooDeep();
         foreach (var (attribute, value) in replacements)
             attribute.Value = value;
-        return string.Concat(document.ChildNodes.Select(node => node switch
+        // The writer takes this for the text of a page with scripts, where it is not read as HTML.
+        foreach (var text in unescaped)
+            text.Data = WebUtility.HtmlEncode(text.Data);
+        // All that the engine takes from a document type is the mode that the page is laid out in.
+        var documentType = document.Mode switch
         {
-            DocumentType { PublicId.Length: > 0 } kind => $"<!DOCTYPE {kind.Name} PUBLIC \"{kind.PublicId}\" \"{kind.SystemId}\">",
-            DocumentType => "<!DOCTYPE html>",
-            Element root => root.OuterHtml.Replace(noShadow, "", StringComparison.Ordinal),
-            _ => "",
-        }));
+            DocumentMode.Quirks => "",
+            DocumentMode.LimitedQuirks => "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\">",
+            _ => "<!DOCTYPE html>",
+        };
+        return documentType + document.DocumentElement!.OuterHtml.Replace(noShadow, "", StringComparison.Ordinal);
 
         // Null where the engine makes no frame of it, or nothing in it was replaced.
         string? WalkFrame(string page, Uri[] own)
@@ -240,6 +252,23 @@ internal sealed partial class NestingGuard
             var changed = Walk(page, own, frameDepth + 1);
             return ReferenceEquals(changed, page) ? null : changed;
         }
+    }
+
+    /// <summary>
+    /// What HTML reads a number of columns as, which is never more than 1000. The engine makes room for
+    /// each column, and reads more as a number than HTML does, such as 2,000,000 or 200000000%.
+    /// </summary>
+    /// <returns>The same string, unless the engine could take it for more than 1000.</returns>
+    private static string ColumnsIn(string value)
+    {
+        if (string.Concat(value.Where(char.IsAsciiDigit)).TrimStart('0') is { Length: <= 3 } or "1000")
+            return value;
+        return LeadingNumber().Match(value).Groups[1].Value switch
+        {
+            "" => "1",
+            { Length: > 3 } => "1000",
+            var few => few,
+        };
     }
 
     // The engine reads a data: URI with all that follows a number sign in it, as a colour can.
@@ -322,6 +351,10 @@ internal sealed partial class NestingGuard
 
     [GeneratedRegex("(?=shadowrootmode)", RegexOptions.IgnoreCase)]
     private static partial Regex ShadowRootMode();
+
+    // The rules for parsing integers of the HTML Standard. What they refuse, and zero, match nothing.
+    [GeneratedRegex(@"^[ \t\n\f\r]*\+?0*([1-9][0-9]*)")]
+    private static partial Regex LeadingNumber();
 
     // The plus signs and slashes of a font or an image are not sums. Before the data comes a media
     // type and its parameters, and nothing that could hold a bracket.

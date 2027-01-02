@@ -43,15 +43,6 @@ internal sealed partial class NestingGuard
     public bool HasFrames { get; private set; }
 
     /// <summary>
-    /// The title of the checked page as HTML defines it. The engine takes the title of an SVG drawing
-    /// or a template where the page has none of its own.
-    /// </summary>
-    public string Title { get; private set; } = "";
-
-    /// <summary>The engine has no subject where a blank <c>subject</c> stands before the description.</summary>
-    public string? Description { get; private set; }
-
-    /// <summary>
     /// How many pictures of effects, each in the one before, the engine could hold at once. Each
     /// element could be one, and an SVG can nest its elements again through what they refer to.
     /// </summary>
@@ -66,20 +57,23 @@ internal sealed partial class NestingGuard
     /// </summary>
     public bool IsDocument(Uri address) => _documents.Contains(WithoutFragment(address));
 
-    /// <summary>Checks a page, whose references the engine resolves against <paramref name="address"/>.</summary>
+    /// <summary>
+    /// Checks a page, whose references the engine resolves against <paramref name="address"/>.
+    /// <paramref name="properties"/> gets what the page says about itself, and not what its frames say.
+    /// </summary>
     /// <returns>
     /// The page for the engine: the same string, unless it has something that the engine may not see.
     /// That is more columns than HTML allows, a colour profile for SVG, or an inline SVG drawing with an
     /// SVG image in a <c>data:</c> URI that names other images, which the engine would load.
     /// </returns>
     /// <exception cref="InvalidOperationException">The engine could run out of stack, or the page is another one each time it is written.</exception>
-    public string CheckHtml(string html, Uri address)
+    public string CheckHtml(string html, Uri address, PageProperties? properties = null)
     {
         const int mostPasses = 5;
         var (styleSheets, uses, references, primitives, texts) = (_styleSheets, _uses, _references, _primitives, EmbeddedTexts.Count);
         for (var pass = 0; pass < mostPasses; pass++)
         {
-            var page = Walk(html, [address], 0);
+            var page = Walk(html, [address], 0, properties);
             if (ReferenceEquals(page, html))
                 return html;
 
@@ -135,23 +129,12 @@ internal sealed partial class NestingGuard
         }
     }
 
-    // Not with the queries of the DOM, which may nest as deeply as the page before the engine has refused it.
-    private void NoteDescribing(Element element)
-    {
-        if (element.NamespaceURI != "http://www.w3.org/1999/xhtml")
-            return;
-        if (element.LocalName == "title")
-            Title = string.Join(' ', (element.TextContent ?? "").Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries));
-        else if (element.LocalName == "meta" && string.Equals(element.GetAttribute("name"), "description", StringComparison.OrdinalIgnoreCase))
-            Description = element.GetAttribute("content");
-    }
-
     /// <summary>
     /// Checks one page. The engine could resolve its references against any of <paramref name="bases"/>
     /// and against any <c>base</c> element in it: which one it takes is not worked out. Then checks the
     /// frames that it carries.
     /// </summary>
-    private string Walk(string html, Uri[] bases, int frameDepth)
+    private string Walk(string html, Uri[] bases, int frameDepth, PageProperties? properties)
     {
         const string noShadow = "data-pdfpinata-";
         var (pages, addresses, documents, baseAddresses) = (new List<Attr>(), new List<Attr>(), new List<string>(), new List<string>());
@@ -161,8 +144,6 @@ internal sealed partial class NestingGuard
         // A closed shadow tree cannot be reached once it is made, so its template is kept as one.
         // The parser keeps a carriage return, and the first line of a pre element would then not survive being written.
         var document = Document.ParseHtmlUnsafe(ShadowRootMode().Replace(html.Replace("\r\n", "\n").Replace('\r', '\n'), noShadow));
-        if (frameDepth == 0)
-            (Title, Description) = ("", null);
         var toWalk = new Stack<(Node Node, long Siblings, int Depth, int SvgDepth, bool InTemplate)>([(document, 0, 0, 0, false)]);
         while (toWalk.TryPop(out var at))
         {
@@ -170,9 +151,8 @@ internal sealed partial class NestingGuard
             var (depth, svgDepth) = (at.Depth, at.SvgDepth);
             if (at.Node is Element element)
             {
-                // The children are visited from the last, so the first of the page is the one that stays.
-                if (frameDepth == 0 && !at.InTemplate)
-                    NoteDescribing(element);
+                if (!at.InTemplate)
+                    properties?.Note(element, noShadow);
                 if (svgDepth > 0 || element.LocalName == "svg")
                     NoteSvg(element.LocalName, ++svgDepth, embeddedImage: 1);
                 else
@@ -274,7 +254,7 @@ internal sealed partial class NestingGuard
             if (frameDepth == DeepestFrame)
                 return null;
             EmbeddedTexts.Add(page);
-            var changed = Walk(page, own, frameDepth + 1);
+            var changed = Walk(page, own, frameDepth + 1, properties: null);
             return ReferenceEquals(changed, page) ? null : changed;
         }
     }

@@ -57,6 +57,26 @@ public class DocumentPropertyTests
     }
 
     [Test]
+    public async Task The_first_that_is_not_blank_gives_each_value()
+    {
+        var pdf = await Renderers.RenderAsync(
+            "<title> </title><meta name='author'><meta name='subject' content=' '><meta name='keywords' content=''>" + Described
+            + "<title>Later</title><meta name='author' content='Later'><meta name='subject' content='Later'><meta name='keywords' content=''>");
+
+        Read(pdf).Should().Be(OfDescribed);
+    }
+
+    /// <summary>The check of the page marks this word wherever it is, and takes the mark out again.</summary>
+    [Test]
+    public async Task A_value_about_shadow_roots_is_copied_as_it_is()
+    {
+        var pdf = await Renderers.RenderAsync(
+            "<html lang='x-shadowrootmode'><title>ShadowRootMode</title><meta name='author' content='shadowrootmode'><meta name='description' content='shadowrootmode'>");
+
+        Read(pdf).Should().Be(new Properties("ShadowRootMode", "x-shadowrootmode", "shadowrootmode", "shadowrootmode", null, true));
+    }
+
+    [Test]
     public async Task The_page_of_a_frame_does_not_describe_the_document()
     {
         var renderer = new HtmlDocumentRenderer(Renderers.Options(_ =>
@@ -83,6 +103,17 @@ public class DocumentPropertyTests
     }
 
     [Test]
+    public async Task A_caller_who_does_not_want_the_title_shown_is_heeded()
+    {
+        var document = new PdfDocument();
+        document.ViewerPreferences.DisplayDocTitle = false;
+
+        await Renderers.Renderer.RenderAsync(Described, document);
+
+        Read(Renderers.Save(document)).Should().Be(OfDescribed with { DisplayDocTitle = false });
+    }
+
+    [Test]
     public async Task The_first_of_several_HTML_documents_that_has_a_value_gives_it()
     {
         var document = new PdfDocument();
@@ -99,7 +130,8 @@ public class DocumentPropertyTests
     [Arguments("<html lang=' '><title>  </title><meta name='author' content=' '><meta name='subject' content=''><meta name='keywords'><h1>A heading</h1>")]
     [Arguments("<svg width='9' height='9'><title>An icon</title></svg>")]
     [Arguments("<title></title><svg width='9' height='9'><title>An icon</title></svg>")]
-    [Arguments("<template><title>Of a template</title></template>")]
+    [Arguments("<template><title>Of a template</title><meta name='author' content='T'><meta name='subject' content='T'><meta name='description' content='T'><meta name='keywords' content='T'></template>")]
+    [Arguments("<iframe srcdoc=\"<html lang='fr'><title>Of a frame</title><meta name='author' content='F'><meta name='subject' content='F'><meta name='keywords' content='F'>\"></iframe>")]
     public async Task A_value_that_the_HTML_does_not_have_is_left_out(string html)
     {
         var pdf = await Renderers.RenderAsync(html);

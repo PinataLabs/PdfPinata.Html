@@ -36,8 +36,9 @@ A call that succeeds copies what the HTML says about itself to the document. The
 
 - The call fills in only what is empty. A value that you set before the call stays.
 - Where you add several HTML documents to one `PdfDocument`, the first that has a value gives it. Each value is decided by itself.
-- Nothing is guessed. Where the HTML does not say, or the value is blank, the value stays as it was. A heading does not become the title, and nor does the `<title>` of an SVG drawing.
-- Where the HTML gives the title, the call also sets `document.ViewerPreferences.DisplayDocTitle`, so that a viewer shows the title in place of the file name.
+- Where the HTML has an element more than once, the first that is not blank counts.
+- Nothing is guessed. Where the HTML does not say, or the value is blank, the value stays as it was. A heading does not become the title, and nor does the `<title>` of an SVG drawing. What is in a `<template>` or in the page of a frame does not count.
+- Where the HTML gives the title, the call also sets `document.ViewerPreferences.DisplayDocTitle`, so that a viewer shows the title in place of the file name. If you have set it to `false`, it stays `false`.
 - In the title, each run of spaces and line breaks is one space, as in a browser. The other values are copied as they are, without the spaces around them. The language is not checked: write a language tag, such as `en-GB`.
 
 ## Fonts

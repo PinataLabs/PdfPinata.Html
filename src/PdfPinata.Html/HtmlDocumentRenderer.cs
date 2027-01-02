@@ -88,7 +88,7 @@ public sealed class HtmlDocumentRenderer
     /// <c>subject</c> (or else <c>description</c>) and <c>keywords</c> meta elements to the author,
     /// subject and keywords. It fills in only what is empty in the document, so what you set stays,
     /// and of several HTML documents the first that has a value gives it. Where it gives the title,
-    /// it also sets <see cref="PdfViewerPreferences.DisplayDocTitle"/>.
+    /// it also sets <see cref="PdfViewerPreferences.DisplayDocTitle"/>, unless you have set that.
     /// </para>
     /// <para>
     /// The work is done on a thread of its own. A call that is cancelled or passes
@@ -135,10 +135,9 @@ public sealed class HtmlDocumentRenderer
         const string notRendered = "The HTML cannot be rendered.";
         try
         {
-            html = nesting.CheckHtml(html, resources.BaseAddress);
-            // Now, because the page of a frame is checked by the same guard when it is loaded.
-            var page = (nesting.Title, nesting.Description);
-            return await AddPagesAsync(html, document, run, resources, page).ConfigureAwait(false);
+            var properties = new PageProperties();
+            html = nesting.CheckHtml(html, resources.BaseAddress, properties);
+            return await AddPagesAsync(html, document, run, resources, properties).ConfigureAwait(false);
         }
         catch (Exception e)
         {
@@ -154,7 +153,7 @@ public sealed class HtmlDocumentRenderer
         }
     }
 
-    private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, RenderRun run, DocumentResources resources, (string Title, string? Description) page)
+    private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, RenderRun run, DocumentResources resources, PageProperties properties)
     {
         resources.ThrowIfFailed();
         var context = await PdfRenderContext.CreateAsync(_fonts, html, resources).ConfigureAwait(false);
@@ -195,34 +194,8 @@ public sealed class HtmlDocumentRenderer
         await DrawPagesAsync(layout, context, resources, document).ConfigureAwait(false);
         var result = new HtmlRenderResult(layout.Pages.Count, context.MissingFamilies, context.UnreadableFamilies, context.ColourGlyphs.Undrawn, resources.Refused, resources.Missing);
         // Last, because nothing takes it back: the call can no longer fail or be stopped.
-        Describe(document, layout, page);
+        properties.CopyTo(document);
         return result;
-    }
-
-    /// <summary>Gives the document what the HTML says about itself, where the document does not say it yet.</summary>
-    private static void Describe(PdfDocument document, HtmlDocument layout, (string Title, string? Description) page)
-    {
-        var info = document.Info;
-        var catalog = document.Internals.Catalog;
-        var metadata = layout.Metadata;
-        // An opened file can have something else in the place of the preferences, which PdfPinata throws on.
-        if (Fill(info, "/Title", page.Title)
-            && (!catalog.Elements.ContainsKey("/ViewerPreferences") || catalog.Elements.GetDictionary("/ViewerPreferences") is not null))
-            document.ViewerPreferences.DisplayDocTitle = true;
-        Fill(info, "/Author", metadata?.Author);
-        Fill(info, "/Subject", string.IsNullOrWhiteSpace(metadata?.Subject) ? page.Description : metadata.Subject);
-        Fill(info, "/Keywords", metadata?.Keywords);
-        Fill(catalog, "/Lang", layout.Language);
-
-        // Not through PdfPinata's own properties, which throw on an entry of an opened file that is no string.
-        static bool Fill(PdfDictionary dictionary, string key, string? value)
-        {
-            if (string.IsNullOrWhiteSpace(value)
-                || dictionary.Elements.ContainsKey(key) && !(dictionary.Elements.TryGetString(key, out var old) && old.Length == 0))
-                return false;
-            dictionary.Elements.SetString(key, value.Trim());
-            return true;
-        }
     }
 
     private static async Task DrawPagesAsync(HtmlDocument layout, PdfRenderContext context, DocumentResources resources, PdfDocument document)

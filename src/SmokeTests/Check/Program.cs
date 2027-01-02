@@ -25,6 +25,7 @@ Console.WriteLine($"{file}: {pdf.Length:N0} bytes, {pages.Count} pages, fonts {s
 using (new AssertionScope())
 {
     text.Should().HaveCount(2);
+    Pdfium.Meta(pdf, "Title").Should().Be("Smoke test document", "the HTML has this title");
     text[0].Should().ContainAll("Page 1 of 2", "Smoke test", "Set in the web font.", "Pinata", "12.50", "Sweets", "3.75");
     text[^1].Should().ContainAll("Page 2 of 2", "The second page.");
 

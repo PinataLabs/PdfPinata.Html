@@ -101,7 +101,7 @@ internal sealed partial class PdfCanvas(PdfRenderContext context, PdfDocument? d
     public override GraphicsPath GetGraphicsPath()
     {
         context.ThrowIfStopped();
-        return new PdfPath();
+        return new PdfPath(context);
     }
 
     public Rect? Inked => Content.Inked;

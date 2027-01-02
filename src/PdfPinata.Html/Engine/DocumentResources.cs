@@ -25,6 +25,9 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     // A reader paints all that a pattern covers, and steps through its tiles, as the engine does.
     public const int PixelsForAPattern = 1536, PatternPointsForAPixel = 16, PatternTilesForAPixel = 4;
 
+    // Each takes about 1 kB until its page is drawn.
+    private const int MostWaves = 1_000_000;
+
     private readonly Dictionary<string, Task<HtmlResource>> _answers = [];
     private readonly Dictionary<string, HashSet<string>> _addressesByHash = [];
     private readonly Dictionary<string, PdfImage?> _imageByHash = [];
@@ -34,6 +37,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
     private ExceptionDispatchInfo? _failure;
     private long _pixels;
     private long _picturePixels;
+    private int _waves;
 
     /// <summary>Is given the text of each style sheet, SVG image and frame that is loaded, and whether it is a style sheet. Of what is inside them, see <see cref="EmbeddedTexts"/>.</summary>
     public Action<string, bool>? TextLoaded { get; set; }
@@ -253,8 +257,16 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         CheckTotal();
     }
 
-    /// <summary>Starts to count the pictures of effects afresh, because the pages are drawn twice.</summary>
-    public void StartDrawing() => _picturePixels = 0;
+    /// <summary>Starts to count the pictures of effects and the waves afresh, because the pages are drawn twice.</summary>
+    public void StartDrawing() => (_picturePixels, _waves) = (0, 0);
+
+    /// <summary>Counts a wave of a wavy line that is longer than any line on a page.</summary>
+    public void CountWave()
+    {
+        if (++_waves > MostWaves)
+            throw Failed(new InvalidOperationException(FormattableString.Invariant(
+                $"The HTML cannot be rendered. Its longest wavy lines together have more than {MostWaves:N0} waves.")));
+    }
 
     /// <summary>Counts a picture of an effect, or what it takes to place an image or a tile once more.</summary>
     public void CountPicture(long pixels)

@@ -4,9 +4,25 @@ using PeachDrawing.Core.Geometry;
 
 namespace PdfPinata.Html.Engine;
 
-internal sealed class PdfPath : GraphicsPath
+internal sealed class PdfPath(PdfRenderContext context) : GraphicsPath
 {
+    /// <summary>
+    /// The engine makes a wavy line one path with a curve for each wave, however long the HTML says the line is, and asks
+    /// for nothing else meanwhile. This many waves are over 5 m, which is longer than any line on a page.
+    /// </summary>
+    private const int WavesOfALine = 10_000;
+
+    private int _waves;
+
     public override FillMode FillMode { get; set; }
+
+    public override void AddBezierTo(double x1, double y1, double x2, double y2, double x3, double y3)
+    {
+        // So the engine draws a wave. Other curves are left out, because the HTML has to spell out each of them.
+        if (x1 == x2 && ++_waves > WavesOfALine)
+            context.CountWave();
+        base.AddBezierTo(x1, y1, x2, y2, x3, y3);
+    }
 
     public override GraphicsPath ClipToRect(Rect rect)
     {
@@ -17,7 +33,7 @@ internal sealed class PdfPath : GraphicsPath
             if (clipped.Count > 0)
                 kept.Add((clipped.ConvertAll(p => (p.X, p.Y)), contour.Closed));
         }
-        var result = new PdfPath { FillMode = FillMode };
+        var result = new PdfPath(context) { FillMode = FillMode };
         result.SeedFlatContours(kept);
         return result;
     }

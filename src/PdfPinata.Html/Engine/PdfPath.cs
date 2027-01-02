@@ -4,9 +4,29 @@ using PeachDrawing.Core.Geometry;
 
 namespace PdfPinata.Html.Engine;
 
-internal sealed class PdfPath : GraphicsPath
+internal sealed class PdfPath(PdfRenderContext context) : GraphicsPath
 {
+    /// <summary>
+    /// The engine makes a wavy line one path with a curve for each wave, however long the HTML says the line is, and asks
+    /// for nothing else meanwhile. This many waves are over 500 m. The path of an SVG drawing would need megabytes of text.
+    /// </summary>
+    private const int MostParts = 1_000_000;
+
+    private int _parts;
+
     public override FillMode FillMode { get; set; }
+
+    public override void LineTo(double x, double y)
+    {
+        CountPart();
+        base.LineTo(x, y);
+    }
+
+    public override void AddBezierTo(double x1, double y1, double x2, double y2, double x3, double y3)
+    {
+        CountPart();
+        base.AddBezierTo(x1, y1, x2, y2, x3, y3);
+    }
 
     public override GraphicsPath ClipToRect(Rect rect)
     {
@@ -17,7 +37,7 @@ internal sealed class PdfPath : GraphicsPath
             if (clipped.Count > 0)
                 kept.Add((clipped.ConvertAll(p => (p.X, p.Y)), contour.Closed));
         }
-        var result = new PdfPath { FillMode = FillMode };
+        var result = new PdfPath(context) { FillMode = FillMode };
         result.SeedFlatContours(kept);
         return result;
     }
@@ -115,5 +135,12 @@ internal sealed class PdfPath : GraphicsPath
                 path.CloseFigure();
         }
         return path;
+    }
+
+    private void CountPart()
+    {
+        if (++_parts > MostParts)
+            throw context.Failed(new InvalidOperationException(FormattableString.Invariant(
+                $"The HTML cannot be rendered. A line or shape in it has more than {MostParts:N0} parts. A wavy line has one for each wave.")));
     }
 }

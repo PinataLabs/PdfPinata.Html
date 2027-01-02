@@ -270,6 +270,9 @@ internal sealed class PdfRenderContext : RenderContext
     /// <summary>Ends a call that is over. The engine has no way to be stopped, so what it asks for often calls this.</summary>
     public void ThrowIfStopped() => _resources.ThrowIfFailed();
 
+    /// <inheritdoc cref="DocumentResources.Failed"/>
+    public Exception Failed(Exception e) => _resources.Failed(e);
+
     public void CountPicture(RasterSurface picture) => _resources.CountPicture((long)picture.Width * picture.Height);
 
     public void CountPlacing() => _resources.CountPicture(DocumentResources.PixelsForAPlacing);

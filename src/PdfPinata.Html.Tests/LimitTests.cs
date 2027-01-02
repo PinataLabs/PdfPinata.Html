@@ -314,6 +314,25 @@ public class LimitTests
             SavedPdf.Images(await Renderers.RenderAsync(Html($"<iframe {frame}></iframe>"), renderer)).Should().Equal(without, "of {0}", frame);
     }
 
+    /// <summary>
+    /// The engine adds a curve for each wave and asks for nothing meanwhile, so the time limit cannot stop it. This line has
+    /// nearly two million waves, which take over 1 GB. A longer one takes all the memory there is.
+    /// </summary>
+    [Test]
+    [Arguments("{0}")]
+    [Arguments("<iframe srcdoc=\"{0}\"></iframe>")]
+    public async Task A_wavy_line_of_a_million_waves_is_refused(string html)
+    {
+        static string Line(string spacing) => $"<p style='text-decoration: underline wavy 1px; letter-spacing: {spacing}'>words</p>";
+        var document = new PdfDocument();
+
+        var call = () => Renderers.Renderer.RenderAsync(html.Replace("{0}", Line("2000000px")), document);
+
+        (await call.Should().ThrowExactlyAsync<InvalidOperationException>()).Which.Message.Should().Contain("1,000,000 parts");
+        document.PageCount.Should().Be(0);
+        (await Renderers.Renderer.RenderAsync(html.Replace("{0}", Line("10000px")), document)).PageCount.Should().Be(1);
+    }
+
     [Test]
     public async Task With_no_time_limit_and_no_token_a_document_renders()
     {

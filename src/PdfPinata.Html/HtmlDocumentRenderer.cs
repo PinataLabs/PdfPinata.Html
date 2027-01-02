@@ -158,6 +158,7 @@ public sealed class HtmlDocumentRenderer
             MarginBottomPoints = _margins.Bottom.Point,
             MarginLeftPoints = _margins.Left.Point,
             UserStyleSheet = PdfRenderContext.UserStyleSheet,
+            RecordTextRuns = true,
             // On a thread of its own the work may not go on where the nesting was not checked against the stack.
             SynchronousOnly = RenderRun.HasThreads,
         }).ConfigureAwait(false);
@@ -188,6 +189,7 @@ public sealed class HtmlDocumentRenderer
     private static async Task DrawPagesAsync(HtmlDocument layout, PdfRenderContext context, DocumentResources resources, PdfDocument document)
     {
         resources.StartDrawing();
+        var orders = ReadingOrder.OfPages(layout.TextRuns, layout.Pages.Count);
         context.ColourGlyphs.StartDrawing();
         var added = new List<PdfPage>();
         try
@@ -204,8 +206,9 @@ public sealed class HtmlDocumentRenderer
                     page.Height = XUnit.FromPoint(laidOut.HeightPoints);
                     return XGraphics.FromPdfPage(page);
                 });
-                using var canvas = new PdfCanvas(context, document, surface, laidOut.WidthPoints, laidOut.HeightPoints);
+                using var canvas = new PdfCanvas(context, document, surface, laidOut.WidthPoints, laidOut.HeightPoints, orders[laidOut.Index], ofPage: true);
                 await layout.PaintPageAsync(laidOut.Index, canvas).ConfigureAwait(false);
+                canvas.Finish();
             }
             resources.ThrowIfFailed();
         }

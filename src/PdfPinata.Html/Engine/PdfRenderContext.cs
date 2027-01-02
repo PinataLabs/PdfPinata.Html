@@ -69,6 +69,8 @@ internal sealed class PdfRenderContext : RenderContext
     private readonly DocumentResources _resources;
     private int _patternTiles;
 
+    public GlyphInk Ink { get; } = new();
+
     private PdfRenderContext(FontLibrary fonts, string html, DocumentResources resources)
     {
         _resources = resources;

@@ -12,6 +12,8 @@ internal sealed partial class PdfCanvas
     /// </summary>
     private const double DotDashLength = 0.001;
 
+    private const double RootOfTwo = 1.4142135623730951;
+
     /// <summary>
     /// The engine can write a repeating gradient out as millions of stops. A list this long whose
     /// repeat cannot be found has repeats too short to see, or a thousand stops in each, and is
@@ -22,13 +24,14 @@ internal sealed partial class PdfCanvas
     public override void DrawLine(Pen pen, double x1, double y1, double x2, double y2)
     {
         if (ToXPen(pen) is { } stroke)
-            Graphics.DrawLine(stroke, ToXPoint(x1, y1), ToXPoint(x2, y2));
+            Content.Draw(Stroked(Rect.FromLTRB(Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(x1, x2), Math.Max(y1, y2)), stroke),
+                page => page.DrawLine(stroke, ToXPoint(x1, y1), ToXPoint(x2, y2)));
     }
 
     public override void DrawRectangle(Pen pen, double x, double y, double width, double height)
     {
         if (ToXPen(pen) is { } stroke)
-            Graphics.DrawRectangle(stroke, ToXRect(x, y, width, height));
+            Content.Draw(Stroked(new Rect(x, y, width, height), stroke), page => page.DrawRectangle(stroke, ToXRect(x, y, width, height)));
     }
 
     public override void DrawRectangle(Brush brush, double x, double y, double width, double height)
@@ -38,7 +41,7 @@ internal sealed partial class PdfCanvas
             return;
         if (ToXBrush(brush) is { } fill)
         {
-            Graphics.DrawRectangle(fill, ToXRect(x, y, width, height));
+            Content.Draw(new Rect(x, y, width, height), page => page.DrawRectangle(fill, ToXRect(x, y, width, height)));
             return;
         }
         var area = new XGraphicsPath();
@@ -48,8 +51,10 @@ internal sealed partial class PdfCanvas
 
     public override void DrawPath(Pen pen, GraphicsPath path)
     {
-        if (ToXPen(pen) is { } stroke)
-            Graphics.DrawPath(stroke, ((PdfPath)path).ToXPath());
+        if (ToXPen(pen) is not { } stroke || ((PdfPath)path).Reach() is not { } line)
+            return;
+        var outline = ((PdfPath)path).ToXPath();
+        Content.Draw(Stroked(line, stroke, ((PdfPath)path).LongestMiter(stroke.MiterLimit)), page => page.DrawPath(stroke, outline));
     }
 
     public override void DrawPath(Brush brush, GraphicsPath path)
@@ -57,9 +62,11 @@ internal sealed partial class PdfCanvas
         context.ThrowIfStopped();
         if (TryMarkContentBox(brush))
             return;
+        if (((PdfPath)path).Reach() is not { } bounds)
+            return;
         var area = ((PdfPath)path).ToXPath();
         if (ToXBrush(brush) is { } fill)
-            Graphics.DrawPath(fill, area);
+            Content.Draw(bounds, page => page.DrawPath(fill, area));
         else
             FillWithPicture(brush, area, ((PdfPath)path).Bounds());
     }
@@ -69,14 +76,15 @@ internal sealed partial class PdfCanvas
         if (points.Length == 0)
             return;
         var corners = Array.ConvertAll(points, ToXPoint);
+        var bounds = Rect.FromLTRB(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
         if (ToXBrush(brush) is { } fill)
         {
-            Graphics.DrawPolygon(fill, corners, XFillMode.Winding);
+            Content.Draw(bounds, page => page.DrawPolygon(fill, corners, XFillMode.Winding));
             return;
         }
         var area = new XGraphicsPath { FillMode = XFillMode.Winding };
         area.AddPolygon(corners);
-        FillWithPicture(brush, area, Rect.FromLTRB(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y)));
+        FillWithPicture(brush, area, bounds);
     }
 
     /// <summary>
@@ -91,7 +99,8 @@ internal sealed partial class PdfCanvas
         var repeat = RepeatedStops.One(conic.Stops, endsAreStops: false);
         if (repeat is null && conic.Stops.Count > MostStopsInAFile)
         {
-            Graphics.DrawPath(Average(conic.Stops), area);
+            var average = Average(conic.Stops);
+            Content.Draw(bounds, page => page.DrawPath(average, area));
             return;
         }
         if (BeginRasterSurface(bounds) is not { } picture)
@@ -102,10 +111,14 @@ internal sealed partial class PdfCanvas
                 picture.Graphics.DrawRectangle(FromTheTop(conic), bounds.X, bounds.Y, bounds.Width, bounds.Height);
             else
                 PaintRepeating(picture.Surface, conic, repeat);
-            Graphics.Save();
-            Graphics.IntersectClip(area);
-            DrawRaster(picture.Surface);
-            Graphics.Restore();
+            _contentBox = null;
+            Content.Draw(bounds, page =>
+            {
+                page.Save();
+                page.IntersectClip(area);
+                PlaceRaster(page, picture.Surface);
+                page.Restore();
+            });
         }
     }
 
@@ -164,7 +177,11 @@ internal sealed partial class PdfCanvas
         }
     }
 
-    public override void DrawImage(Image image, Rect destRect) => Place(image, InContentBox(destRect));
+    public override void DrawImage(Image image, Rect destRect)
+    {
+        destRect = InContentBox(destRect);
+        Show(destRect, page => Place(page, image, destRect), image);
+    }
 
     public override void DrawImage(Image image, Rect destRect, Rect srcRect)
     {
@@ -174,33 +191,91 @@ internal sealed partial class PdfCanvas
         if (srcRect == new Rect(0, 0, image.Width, image.Height))
             AddTile(image, destRect);
         else
-            PlacePart(image, destRect, srcRect);
+            Content.Draw(destRect, page => PlacePart(page, image, destRect, srcRect));
     }
 
-    private void PlacePart(Image image, Rect destRect, Rect srcRect)
+    private void PlacePart(XGraphics page, Image image, Rect destRect, Rect srcRect)
     {
         var (scaleX, scaleY) = (destRect.Width / srcRect.Width, destRect.Height / srcRect.Height);
-        Graphics.Save();
-        Graphics.IntersectClip(ToXRect(destRect));
-        Place(image, new Rect(destRect.X - srcRect.X * scaleX, destRect.Y - srcRect.Y * scaleY, image.Width * scaleX, image.Height * scaleY));
-        Graphics.Restore();
+        page.Save();
+        page.IntersectClip(ToXRect(destRect));
+        Place(page, image, new Rect(destRect.X - srcRect.X * scaleX, destRect.Y - srcRect.Y * scaleY, image.Width * scaleX, image.Height * scaleY));
+        page.Restore();
     }
 
-    private void Place(Image image, Rect destRect)
+    /// <summary>
+    /// Draws with images, each over the whole of a rectangle. Tiles with text are kept as text is, and
+    /// drawn where the text reads. An image that is not a tile is drawn now: the engine lets go of its pixels.
+    /// </summary>
+    private void Show(Rect bounds, Action<XGraphics> draw, params ReadOnlySpan<Image> images)
     {
         _contentBox = null;
+        int? reads = null;
+        Rect? inked = null;
+        foreach (var image in images)
+        {
+            if (image is not PdfTile tile)
+            {
+                Content.Draw(bounds, draw);
+                return;
+            }
+            if (tile.TextReads is { } place)
+                reads = Math.Min(reads ?? place, place);
+            if (InkOf(tile, bounds) is { } drawn)
+                inked = Rect.Union(inked ?? drawn, drawn);
+        }
+        var box = inked ?? new Rect(bounds.X, bounds.Y, 0, 0);
+        if (reads is { } first)
+        {
+            NoteText(first);
+            Content.KeepPicture(first, box, draw);
+        }
+        else
+        {
+            Content.Draw(box, draw);
+        }
+    }
+
+    /// <summary>
+    /// The box of what a tile shows when it is drawn over the whole of a rectangle, or null where it is clear. The engine makes a
+    /// tile as large as the page for an element of a line or two, and the rest of the tile is clear.
+    /// </summary>
+    private static Rect? InkOf(PdfTile tile, Rect bounds)
+    {
+        // A form is at least a point wide and high, so a smaller tile is drawn past its rectangle.
+        if (tile.Inked is not { } inked || Rect.Intersect(inked, new Rect(0, 0, tile.Form.PointWidth, tile.Form.PointHeight)) is not { IsEmpty: false } shown)
+            return null;
+        var (across, down) = (bounds.Width / tile.Width, bounds.Height / tile.Height);
+        return new Rect(bounds.X + shown.X * across, bounds.Y + shown.Y * down, shown.Width * across, shown.Height * down);
+    }
+
+    private void Place(XGraphics page, Image image, Rect destRect)
+    {
         context.CountPlacing();
         switch (image)
         {
             case PdfTile tile:
                 // A form is at least a point wide and high, and a tile can be smaller. So the tile's own size sets the scale.
-                Graphics.DrawImage(tile.Form, ToXRect(destRect.X, destRect.Y, tile.Form.PointWidth * destRect.Width / tile.Width,
+                page.DrawImage(tile.Form, ToXRect(destRect.X, destRect.Y, tile.Form.PointWidth * destRect.Width / tile.Width,
                     tile.Form.PointHeight * destRect.Height / tile.Height));
                 break;
             case PdfImage decoded:
-                Graphics.DrawImage(decoded.XImage, ToXRect(destRect));
+                page.DrawImage(decoded.XImage, ToXRect(destRect));
                 break;
         }
+    }
+
+    /// <summary>
+    /// The box of a line drawn with a pen. The corner of a square end, and of a rectangle, is half the
+    /// width of the pen times the root of two from the line.
+    /// </summary>
+    /// <param name="line">The box of the line with no width.</param>
+    /// <param name="pen">The pen.</param>
+    /// <param name="longestMiter">How far the line reaches past its sharpest corner, in half widths of the pen.</param>
+    private static Rect Stroked(Rect line, XPen pen, double longestMiter = RootOfTwo)
+    {
+        var reach = pen.Width / 2 * Math.Max(RootOfTwo, pen.LineJoin == XLineJoin.Miter ? longestMiter : 1);
+        return Rect.FromLTRB(line.Left - reach, line.Top - reach, line.Right + reach, line.Bottom + reach);
     }
 
     private XBrush? ToXBrush(Brush brush) => brush switch

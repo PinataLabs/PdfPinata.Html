@@ -61,7 +61,6 @@ The package cannot correct these four. The engine writes the repeats out before 
 
 Where one has an issue, it says more.
 
-- Text that you copy or extract follows the order in which the page is painted. So a table or a list can come before the text around it ([issue 10](https://github.com/PinataLabs/PdfPinata.Html/issues/10)).
 - A `text-shadow` with no blur is written as text, so the words under it can be copied twice. Give the shadow a blur, such as `2pt`, to avoid it.
 - The `text-shadow` of a colour glyph, such as an emoji, has the colours of the glyph and not the colour of the shadow.
 - With `background-clip: text`, the background fills the whole box if a word of the text has no outline, as the emoji of Noto Color Emoji have none. To avoid it, put the emoji outside that element.

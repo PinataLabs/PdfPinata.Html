@@ -14,6 +14,8 @@ How to render HTML, and what each option does. [The README](../README.md) has a 
 - A repeating linear or radial gradient with very short repeats is drawn in their average colour, because PDF readers cannot show so many. Stripes of two colours down an A4 page need to repeat every 3 pixels or more.
 - A background cut to the shape of its text (`background-clip: text`) is drawn as shapes, and its text can be selected and searched. Where the font has no outlines, the whole background is painted.
 - An SVG `<pattern>` fill is not drawn yet, and `mix-blend-mode: plus-lighter` paints as normal. A mask does not hide a child that has an opacity or a filter of its own.
+- Text that you copy or extract from a page reads in the order of the HTML. The footnotes of the page come after its other text, and its page headers and footers come last.
+- Some text still reads in the order in which the page is painted, which can put a table before the text around it. This is text that something painted later touches or covers. Examples are the text of a table cell whose border touches the letters, the text of a table in a rotated box, and text under a positioned box. Text in an SVG drawing, in an `iframe`, and in vertical lines reads after the text that is painted before it. A PDF reader can also change the order. PDFium, which Chrome uses, gives the text of one line from left to right.
 - A link in the HTML is drawn as text, and is not yet a link in the PDF.
 - A variable font is drawn at its default weight and width. Add a font file for each weight the HTML uses.
 - HTML that cannot be rendered gives an `InvalidOperationException`, whose message says why. Where the layout engine fails on the HTML, the inner exception is that of the engine.

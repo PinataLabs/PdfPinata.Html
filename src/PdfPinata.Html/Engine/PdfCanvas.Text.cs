@@ -1,3 +1,4 @@
+using System.Numerics;
 using PdfPinata.Drawing;
 using PdfPinata.Fonts;
 using PeachDrawing;
@@ -83,6 +84,7 @@ internal sealed partial class PdfCanvas
             return;
         if (font is StandInFont)
             context.NoteMarginBoxWithStandIn();
+        NoteText(ReadingOrder.Last);
         if (font.Size == 0 && context.MarginBoxSizeHasVariable)
             font = new TypefaceFont(font.Typeface!, DefaultSize, font.SyntheticStyle, font.ObliqueSkewSinus);
         var metrics = font.Typeface!.Metrics;
@@ -102,11 +104,12 @@ internal sealed partial class PdfCanvas
             BoxAlignment.End => rect.Y + rect.Height - descent,
             _ => rect.Y + ascent,
         };
-        DrawRun(str, font, color, x, baseline, letterSpacing: 0, ShapeSettings.Default, palette: null);
+        DrawRun(str, font, color, x, baseline, letterSpacing: 0, ShapeSettings.Default, palette: null, isOfALine: false);
     }
 
+    /// <summary>Draws a word. The text of a page margin box is of no line that says where it reads.</summary>
     private void DrawRun(string str, Font font, PaintColor color, double x, double baseline, double letterSpacing, ShapeSettings settings,
-        FontPalette? palette)
+        FontPalette? palette, bool isOfALine = true)
     {
         // Text of no size cannot be seen, and its glyphs would be spaced by a part of nothing.
         if (str.Length == 0 || !(font.Size > 0))
@@ -153,10 +156,19 @@ internal sealed partial class PdfCanvas
         if (glyphs.Count == 0)
             return;
 
-        var direction = settings.ReverseForDisplay ? XTextDirection.RightToLeft : XTextDirection.LeftToRight;
-        if (!TryDrawInColour(str, font, glyphs, direction, color, x, baseline, palette))
-            Graphics.DrawShapedRun(new ShapedRun(glyphs, unitsPerEm, direction), str, ToXFont(font), TextBrush(color), ToXPoint(x, baseline));
+        var run = new ShapedRun(glyphs, unitsPerEm, settings.ReverseForDisplay ? XTextDirection.RightToLeft : XTextDirection.LeftToRight);
+        if (isOfALine)
+            NoteLine(str, x, run.WidthAt(font.Size), baseline);
+        if (!TryDrawInColour(str, font, glyphs, run.Direction, color, x, baseline, palette))
+            KeepRun(run, str, font, ToXFont(font), TextBrush(color), ToXPoint(x, baseline));
     }
+
+    private void KeepRun(ShapedRun run, string text, Font font, XFont drawn, XSolidBrush fill, XPoint at) =>
+        Content.KeepText(_reads, InkOf(run, text, font, at), fill.Color.A, IsMadeBold(font), page =>
+        {
+            context.ThrowIfStopped();
+            page.DrawShapedRun(run, text, drawn, fill, at);
+        });
 
     public override void DrawGlyphs(IReadOnlyList<GlyphPlacement> glyphs, Font font, PaintColor color)
     {
@@ -165,14 +177,90 @@ internal sealed partial class PdfCanvas
         var typeface = font.Typeface!;
         var drawn = ToXFont(font);
         var fill = TextBrush(color);
+        NoteText(_reads);
         foreach (var glyph in glyphs.Where(glyph => glyph.GlyphIndex < context.FacesOf(typeface).GlyphCount))
         {
             ShapedGlyph[] only = [new((ushort)glyph.GlyphIndex, 0, typeface.GetAdvance((ushort)glyph.GlyphIndex))];
             // A glyph reached by its number alone stands for no character, and a run has to name one.
             var text = string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text;
             if (!TryDrawInColour(text, font, only, XTextDirection.LeftToRight, color, glyph.X, glyph.Y, palette: null))
-                Graphics.DrawShapedRun(new ShapedRun(only, typeface.Metrics.UnitsPerEm), text, drawn, fill, ToXPoint(glyph.X, glyph.Y));
+                KeepRun(new ShapedRun(only, typeface.Metrics.UnitsPerEm), text, font, drawn, fill, ToXPoint(glyph.X, glyph.Y));
         }
+    }
+
+    /// <summary>Where the text drawn last reads among the text of the page. Text that the engine has no line for reads after the text drawn before it.</summary>
+    private int _reads = ReadingOrder.First;
+
+    /// <summary>How the engine moves the content of a page whose margins are its own. Lines are given where this puts them.</summary>
+    private Matrix3x2 _toPage = Matrix3x2.Identity;
+
+    /// <summary>Where the text on this canvas that reads first reads, or null where no text was drawn.</summary>
+    public int? TextReads { get; private set; }
+
+    private void NoteText(int reads)
+    {
+        // The form of a colour glyph is kept and drawn in many places.
+        if (_inGlyph)
+            return;
+        _reads = reads;
+        TextReads = Math.Min(TextReads ?? reads, reads);
+    }
+
+    /// <summary>
+    /// Finds the line of a word, which says where the word reads. The engine has no line for the text
+    /// of a footnote, which is below all the lines of its page and reads after them, nor for the text
+    /// of an SVG drawing or of a formula.
+    /// </summary>
+    private void NoteLine(string word, double start, double width, double baseline)
+    {
+        // The engine draws the space between two words before the second of them, so it is of the line of the first.
+        if (order is null || string.IsNullOrWhiteSpace(word))
+        {
+            NoteText(_reads);
+            return;
+        }
+        // The engine says where a line was laid out, and a transform of the CSS only draws it somewhere else.
+        var place = order.PlaceOf(start + _toPage.M31, width, baseline + _toPage.M32, word, isMoved: _transform != _toPage);
+        var drawn = Vector2.Transform(new Vector2((float)(start + width / 2), (float)baseline), _transform);
+        NoteText(place ?? (order.IsBelowAll(drawn.Y) ? ReadingOrder.Last : _reads));
+    }
+
+    /// <summary>
+    /// The box that the ink of a run lies in. The engine reads no outline for a space, nor for a glyph
+    /// that is a picture. So a glyph with no outline has no ink where it stands for white space, and
+    /// can have ink anywhere in the box of its font where it stands for anything else.
+    /// </summary>
+    private Rect InkOf(ShapedRun run, string? text, Font font, XPoint origin)
+    {
+        // PdfPinata leans by the sine of 20 degrees. For bold it draws a line of a fiftieth or a thirty-fifth of the size round
+        // each glyph, which reaches ten times half its width at a sharp corner, and it sets each glyph a fiftieth further on.
+        const double SlantOfItalics = 0.35, ReachOfBold = 0.15, SpaceOfBold = 0.02;
+        var typeface = font.Typeface!;
+        var unit = font.Size / run.UnitsPerEm;
+        var (left, top, right, bottom) = (origin.X, origin.Y, origin.X, origin.Y);
+        var pen = origin.X;
+        foreach (var glyph in run.Glyphs)
+        {
+            var ofGlyph = context.Ink.Of(typeface, glyph.GlyphId);
+            if (ofGlyph is null && !(text is not null && glyph.Cluster < text.Length && char.IsWhiteSpace(text[glyph.Cluster])))
+                ofGlyph = GlyphInk.OfAny(typeface);
+            if (ofGlyph is { } ink)
+            {
+                var (start, rise) = (pen + glyph.OffsetX * unit, Math.Abs(glyph.OffsetY) * unit);
+                (left, right) = (Math.Min(left, start + ink.Left * unit), Math.Max(right, start + ink.Right * unit));
+                (top, bottom) = (Math.Min(top, origin.Y - ink.Top * unit - rise), Math.Max(bottom, origin.Y - ink.Bottom * unit + rise));
+            }
+            pen += glyph.Advance * unit;
+        }
+
+        if (IsMadeBold(font))
+        {
+            var reach = font.Size * ReachOfBold;
+            (left, top, right, bottom) = (left - reach, top - reach, right + reach + font.Size * SpaceOfBold * run.Glyphs.Count, bottom + reach);
+        }
+        if ((font.SyntheticStyle & SyntheticStyle.Italic) != 0)
+            (left, right) = (left - (bottom - origin.Y) * SlantOfItalics, right + (origin.Y - top) * SlantOfItalics);
+        return Rect.FromLTRB(left, top, right, bottom);
     }
 
     /// <summary>
@@ -182,10 +270,12 @@ internal sealed partial class PdfCanvas
     /// </summary>
     private XSolidBrush TextBrush(PaintColor color) => new(InvisibleText ? XColor.FromArgb(0, 0, 0, 0) : ToXColor(color));
 
+    private static bool IsMadeBold(Font font) => (font.SyntheticStyle & SyntheticStyle.Bold) != 0;
+
     private XFont ToXFont(Font font, bool hidden = false)
     {
         var style = XFontStyle.Regular;
-        if ((font.SyntheticStyle & SyntheticStyle.Bold) != 0)
+        if (IsMadeBold(font))
             style |= XFontStyle.Bold;
         if ((font.SyntheticStyle & SyntheticStyle.Italic) != 0)
             style |= XFontStyle.Italic;

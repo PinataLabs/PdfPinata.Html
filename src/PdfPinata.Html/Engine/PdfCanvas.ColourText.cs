@@ -42,7 +42,7 @@ internal sealed partial class PdfCanvas
         var starts = glyphs.Select(glyph => glyph.Cluster).Append(0).Append(str.Length).Distinct().Order().ToArray();
         var scale = font.Size / typeface.Metrics.UnitsPerEm;
         // PdfPinata moves each glyph that it makes bold this much further on, as the engine does where it measures.
-        var bolder = (font.SyntheticStyle & SyntheticStyle.Bold) != 0 ? font.Size * TextMeasurement.BoldEmphasis : 0;
+        var bolder = IsMadeBold(font) ? font.Size * TextMeasurement.BoldEmphasis : 0;
         var (shown, hidden) = (ToXFont(font), ToXFont(font, hidden: true));
         for (int first = 0, end; first < glyphs.Count; first = end)
         {
@@ -66,7 +66,7 @@ internal sealed partial class PdfCanvas
                     at += glyph.Advance * scale + bolder;
                 }
             }
-            Graphics.DrawShapedRun(run, str[from..to], visible ? shown : hidden, visible ? TextBrush(color) : new XSolidBrush(XColor.FromArgb(0, 0, 0, 0)),
+            KeepRun(run, str[from..to], font, visible ? shown : hidden, visible ? TextBrush(color) : new XSolidBrush(XColor.FromArgb(0, 0, 0, 0)),
                 ToXPoint(x, baseline));
             x += part.Sum(glyph => glyph.Advance) * scale + part.Length * bolder;
         }
@@ -85,10 +85,15 @@ internal sealed partial class PdfCanvas
         if (color.A == 0 || PictureOf(font, glyph, PaintColor.FromArgb(255, color.R, color.G, color.B), palette) is not var (picture, box))
             return;
         var place = new Rect(x + box.X, baseline + box.Y, box.Width, box.Height);
-        if (color.A == 255)
-            Place(picture, place);
-        else
-            DrawImageWithOpacity(picture, place, color.A / 255.0);
+        // The picture goes where the characters of the glyph go. What is painted over it is painted over them too.
+        if ((picture is PdfTile form ? InkOf(form, place) : place) is { } inked)
+            Content.KeepPicture(_reads, inked, page =>
+            {
+                if (color.A == 255)
+                    Place(page, picture, place);
+                else
+                    PlaceWithOpacity(page, picture, place, color.A / 255.0, PaintBlendMode.Normal);
+            });
     }
 
     /// <returns>What to place for a glyph, and where from the start of the glyph on the baseline. Null where it shows nothing.</returns>

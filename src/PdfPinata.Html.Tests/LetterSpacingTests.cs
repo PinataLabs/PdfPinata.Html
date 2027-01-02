@@ -30,6 +30,18 @@ public class LetterSpacingTests
         Renderers.Words(spaced).Should().BeEquivalentTo(Renderers.Words(await RenderAsync(body, style)), options => options.WithStrictOrdering());
     }
 
+    /// <summary>PDFium still reads a space beside such a character, so this asks Ghostscript alone.</summary>
+    [Test]
+    [Arguments("www.&#x200B;example")]
+    [Arguments("&#x200E;spaced&#x200E;")]
+    [Arguments("spaced&#x2060;word")]
+    public async Task A_character_that_shows_nothing_does_not_put_spaces_in_a_letter_spaced_word(string word)
+    {
+        var spaced = await RenderAsync($"<p>{word}</p>", "letter-spacing: 3pt");
+
+        Readers.Words(Readers.Ghostscript, spaced).Should().BeEquivalentTo(Readers.Words(Readers.Ghostscript, await RenderAsync($"<p>{word}</p>")), options => options.WithStrictOrdering());
+    }
+
     [Test]
     [Arguments(Readers.Pdfium)]
     [Arguments(Readers.Ghostscript)]

@@ -176,8 +176,8 @@ internal sealed partial class PdfCanvas
     /// <summary>Whether no letter of a text is drawn with more than one glyph, and none has a mark or a joiner after it.</summary>
     private static bool IsAGlyphForEachLetter(string str, int[] clusters) =>
         clusters.Distinct().Count() == clusters.Length
-        && !str.EnumerateRunes().Any(rune => Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
-            or UnicodeCategory.EnclosingMark or UnicodeCategory.Format);
+        && !str.EnumerateRunes().Any(rune => rune.Value is '\u200C' or '\u200D' || Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark
+            or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark);
 
     private void KeepRun(ShapedRun run, string text, Font font, XFont drawn, XSolidBrush fill, XPoint at, double spacing = 0) =>
         Content.KeepText(_reads, InkOf(run, text, font, at, spacing), fill.Color.A, leavesState: IsMadeBold(font) || spacing != 0, page =>

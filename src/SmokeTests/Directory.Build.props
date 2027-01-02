@@ -13,7 +13,7 @@
     not render with such a publish: it cannot show what trimming takes away.
   -->
   <ItemGroup Condition="'$(Rooted)' == 'true'">
-    <TrimmerRootAssembly Include="PdfPinata.Html;PdfPinata;PinataLabs.Typography;PinataLabs.Typography.Unicode;PeachBrackets;PeachDrawing;PeachDrawing.Core;PeachDrawing.Svg;PeachDrawing.Text;PeachDrawing.Text.Data;PeachImage;MimeKit.Core;ICSharpCode.SharpZipLib" />
+    <TrimmerRootAssembly Include="PdfPinata.Html;PdfPinata;PinataLabs.Typography;PinataLabs.Typography.Unicode;PeachBrackets;PeachDrawing;PeachDrawing.Core;PeachDrawing.Svg;PeachDrawing.Text;PeachDrawing.Text.Data;PeachImage;MimeKit.Core" />
   </ItemGroup>
 
 </Project>

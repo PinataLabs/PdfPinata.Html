@@ -9,6 +9,7 @@ internal static class SampleDocument
         <!DOCTYPE html>
         <html lang="en">
         <head>
+        <title>Smoke test document</title>
         <style>
         @font-face { font-family: 'Web Font'; src: url(data:font/otf;base64,{{font}}) format('opentype'); }
         @font-face { font-family: 'Paints'; src: url(data:font/ttf;base64,{{paints}}); }

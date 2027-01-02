@@ -22,6 +22,25 @@ How to render HTML, and what each option does. [The README](../README.md) has a 
 - A call that fails or is cancelled leaves the document with the pages it had before.
 - A length or a transform that works out to infinity or to no number, as `calc(1px / 0)` does, does not end the call. An infinite one is taken as a very large one, and one that is no number as 0.
 
+## Title, language and other properties
+
+A call that succeeds copies what the HTML says about itself to the document. There is no option for it.
+
+| HTML | PDF |
+| --- | --- |
+| `<title>` | `document.Info.Title` |
+| `<html lang>` | `document.Language` |
+| `<meta name="author">` | `document.Info.Author` |
+| `<meta name="subject">`, or else `<meta name="description">` | `document.Info.Subject` |
+| `<meta name="keywords">` | `document.Info.Keywords` |
+
+- The call fills in only what is empty. A value that you set before the call stays.
+- Where you add several HTML documents to one `PdfDocument`, the first that has a value gives it. Each value is decided by itself.
+- Where the HTML has an element more than once, the first that is not blank counts.
+- Nothing is guessed. Where the HTML does not say, or the value is blank, the value stays as it was. A heading does not become the title, and nor does the `<title>` of an SVG drawing. What is in a `<template>` or in the page of a frame does not count.
+- Where the HTML gives the title, the call also sets `document.ViewerPreferences.DisplayDocTitle`, so that a viewer shows the title in place of the file name. If you have set it to `false`, it stays `false`.
+- In the title, each run of spaces and line breaks is one space, as in a browser. The other values are copied as they are, without the spaces around them. The language is not checked: write a language tag, such as `en-GB`.
+
 ## Fonts
 
 A document looks the same on every machine, because the renderer uses only the fonts you give it and the fonts the HTML carries.

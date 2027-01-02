@@ -83,6 +83,14 @@ public sealed class HtmlDocumentRenderer
     /// it had before.
     /// </para>
     /// <para>
+    /// A call that succeeds also copies what the HTML says about itself: <c>&lt;title&gt;</c> to the
+    /// title, <c>&lt;html lang&gt;</c> to <see cref="PdfDocument.Language"/>, and the <c>author</c>,
+    /// <c>subject</c> (or else <c>description</c>) and <c>keywords</c> meta elements to the author,
+    /// subject and keywords. It fills in only what is empty in the document, so what you set stays,
+    /// and of several HTML documents the first that has a value gives it. Where it gives the title,
+    /// it also sets <see cref="PdfViewerPreferences.DisplayDocTitle"/>, unless you have set that.
+    /// </para>
+    /// <para>
     /// The work is done on a thread of its own. A call that is cancelled or passes
     /// <see cref="HtmlRenderOptions.TimeLimit"/> ends at once, but the layout engine cannot be
     /// interrupted: the thread can work on in the background, without the document, until the engine
@@ -127,8 +135,9 @@ public sealed class HtmlDocumentRenderer
         const string notRendered = "The HTML cannot be rendered.";
         try
         {
-            html = nesting.CheckHtml(html, resources.BaseAddress);
-            return await AddPagesAsync(html, document, run, resources).ConfigureAwait(false);
+            var properties = new PageProperties();
+            html = nesting.CheckHtml(html, resources.BaseAddress, properties);
+            return await AddPagesAsync(html, document, run, resources, properties).ConfigureAwait(false);
         }
         catch (Exception e)
         {
@@ -144,7 +153,7 @@ public sealed class HtmlDocumentRenderer
         }
     }
 
-    private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, RenderRun run, DocumentResources resources)
+    private async Task<HtmlRenderResult> AddPagesAsync(string html, PdfDocument document, RenderRun run, DocumentResources resources, PageProperties properties)
     {
         resources.ThrowIfFailed();
         var context = await PdfRenderContext.CreateAsync(_fonts, html, resources).ConfigureAwait(false);
@@ -183,7 +192,10 @@ public sealed class HtmlDocumentRenderer
         }
         run.TakeDocument(rehearsed);
         await DrawPagesAsync(layout, context, resources, document).ConfigureAwait(false);
-        return new HtmlRenderResult(layout.Pages.Count, context.MissingFamilies, context.UnreadableFamilies, context.ColourGlyphs.Undrawn, resources.Refused, resources.Missing);
+        var result = new HtmlRenderResult(layout.Pages.Count, context.MissingFamilies, context.UnreadableFamilies, context.ColourGlyphs.Undrawn, resources.Refused, resources.Missing);
+        // Last, because nothing takes it back: the call can no longer fail or be stopped.
+        properties.CopyTo(document);
+        return result;
     }
 
     private static async Task DrawPagesAsync(HtmlDocument layout, PdfRenderContext context, DocumentResources resources, PdfDocument document)

@@ -57,20 +57,23 @@ internal sealed partial class NestingGuard
     /// </summary>
     public bool IsDocument(Uri address) => _documents.Contains(WithoutFragment(address));
 
-    /// <summary>Checks a page, whose references the engine resolves against <paramref name="address"/>.</summary>
+    /// <summary>
+    /// Checks a page, whose references the engine resolves against <paramref name="address"/>.
+    /// <paramref name="properties"/> gets what the page says about itself, and not what its frames say.
+    /// </summary>
     /// <returns>
     /// The page for the engine: the same string, unless it has something that the engine may not see.
     /// That is more columns than HTML allows, a colour profile for SVG, or an inline SVG drawing with an
     /// SVG image in a <c>data:</c> URI that names other images, which the engine would load.
     /// </returns>
     /// <exception cref="InvalidOperationException">The engine could run out of stack, or the page is another one each time it is written.</exception>
-    public string CheckHtml(string html, Uri address)
+    public string CheckHtml(string html, Uri address, PageProperties? properties = null)
     {
         const int mostPasses = 5;
         var (styleSheets, uses, references, primitives, texts) = (_styleSheets, _uses, _references, _primitives, EmbeddedTexts.Count);
         for (var pass = 0; pass < mostPasses; pass++)
         {
-            var page = Walk(html, [address], 0);
+            var page = Walk(html, [address], 0, properties);
             if (ReferenceEquals(page, html))
                 return html;
 
@@ -131,7 +134,7 @@ internal sealed partial class NestingGuard
     /// and against any <c>base</c> element in it: which one it takes is not worked out. Then checks the
     /// frames that it carries.
     /// </summary>
-    private string Walk(string html, Uri[] bases, int frameDepth)
+    private string Walk(string html, Uri[] bases, int frameDepth, PageProperties? properties)
     {
         const string noShadow = "data-pdfpinata-";
         var (pages, addresses, documents, baseAddresses) = (new List<Attr>(), new List<Attr>(), new List<string>(), new List<string>());
@@ -141,13 +144,15 @@ internal sealed partial class NestingGuard
         // A closed shadow tree cannot be reached once it is made, so its template is kept as one.
         // The parser keeps a carriage return, and the first line of a pre element would then not survive being written.
         var document = Document.ParseHtmlUnsafe(ShadowRootMode().Replace(html.Replace("\r\n", "\n").Replace('\r', '\n'), noShadow));
-        var toWalk = new Stack<(Node Node, long Siblings, int Depth, int SvgDepth)>([(document, 0, 0, 0)]);
+        var toWalk = new Stack<(Node Node, long Siblings, int Depth, int SvgDepth, bool InTemplate)>([(document, 0, 0, 0, false)]);
         while (toWalk.TryPop(out var at))
         {
             _mostSiblings = Math.Max(_mostSiblings, at.Siblings * BytesForASibling);
             var (depth, svgDepth) = (at.Depth, at.SvgDepth);
             if (at.Node is Element element)
             {
+                if (!at.InTemplate)
+                    properties?.Note(element, noShadow);
                 if (svgDepth > 0 || element.LocalName == "svg")
                     NoteSvg(element.LocalName, ++svgDepth, embeddedImage: 1);
                 else
@@ -185,7 +190,7 @@ internal sealed partial class NestingGuard
                     }
                 }
                 if (element.Content is { } template)
-                    toWalk.Push((template, at.Siblings + 1, depth, svgDepth));
+                    toWalk.Push((template, at.Siblings + 1, depth, svgDepth, true));
             }
             else if (at.Node is CharacterData { ParentElement.LocalName: "style" } css)
             {
@@ -198,7 +203,7 @@ internal sealed partial class NestingGuard
 
             var siblings = at.Siblings;
             foreach (var child in at.Node.ChildNodes)
-                toWalk.Push((child, ++siblings, depth, svgDepth));
+                toWalk.Push((child, ++siblings, depth, svgDepth, at.InTemplate));
         }
         ThrowIfOverBudget();
 
@@ -249,7 +254,7 @@ internal sealed partial class NestingGuard
             if (frameDepth == DeepestFrame)
                 return null;
             EmbeddedTexts.Add(page);
-            var changed = Walk(page, own, frameDepth + 1);
+            var changed = Walk(page, own, frameDepth + 1, properties: null);
             return ReferenceEquals(changed, page) ? null : changed;
         }
     }

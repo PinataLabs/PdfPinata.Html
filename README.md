@@ -83,11 +83,13 @@ Console.WriteLine($"Pages: {result.PageCount}. Missing fonts: {result.MissingFon
 
 Encode every value that you put into HTML, as `WebUtility.HtmlEncode` does here.
 
+The PDF gets its title, language, author, subject and keywords from the HTML, where the HTML has them and you have not set them. [The guide](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/guide.md#title-language-and-other-properties) says which element gives which.
+
 [The guide](https://github.com/PinataLabs/PdfPinata.Html/blob/main/docs/guide.md) has the rest: fonts, images and style sheets, limits, and trimmed, native and Blazor WebAssembly apps.
 
 ## What it does not do yet
 
-- **Tagged PDF.** The PDF has no structure for screen readers, and does not say its language. It has no title until you set `document.Info.Title`.
+- **Tagged PDF.** The PDF has no structure for screen readers.
 - **PDF/A.** The package does not make archive files.
 - **Form fields.** The controls of an HTML form are drawn. Nobody can fill them in.
 - **Links and outline.** A link is drawn as text and cannot be clicked. Headings make no bookmarks.

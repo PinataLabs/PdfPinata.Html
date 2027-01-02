@@ -60,6 +60,16 @@ internal static unsafe partial class Pdfium
         return pages;
     });
 
+    /// <summary>An entry of the document information, such as the Title that a viewer shows.</summary>
+    public static string Meta(byte[] pdf, string key) => Open(pdf, document =>
+    {
+        // The length is in bytes, of UTF-16 with a terminator.
+        var buffer = new char[(int)FPDF_GetMetaText(document, key, null, 0) / 2];
+        fixed (char* chars = buffer)
+            FPDF_GetMetaText(document, key, chars, (uint)buffer.Length * 2);
+        return new string(buffer, 0, Math.Max(buffer.Length - 1, 0));
+    });
+
     private static T Open<T>(byte[] pdf, Func<nint, T> read)
     {
         lock (Gate)
@@ -94,6 +104,7 @@ internal static unsafe partial class Pdfium
     [LibraryImport(Library)] private static partial int FPDF_GetPageCount(nint document);
     [LibraryImport(Library)] private static partial nint FPDF_LoadPage(nint document, int index);
     [LibraryImport(Library)] private static partial void FPDF_ClosePage(nint page);
+    [LibraryImport(Library, StringMarshalling = StringMarshalling.Utf8)] private static partial uint FPDF_GetMetaText(nint document, string tag, char* buffer, uint length);
     [LibraryImport(Library)] private static partial float FPDF_GetPageWidthF(nint page);
     [LibraryImport(Library)] private static partial float FPDF_GetPageHeightF(nint page);
     [LibraryImport(Library)] private static partial nint FPDFBitmap_Create(int width, int height, int alpha);

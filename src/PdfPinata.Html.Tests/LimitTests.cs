@@ -315,22 +315,34 @@ public class LimitTests
     }
 
     /// <summary>
-    /// The engine adds a curve for each wave and asks for nothing meanwhile, so the time limit cannot stop it. This line has
-    /// nearly two million waves, which take over 1 GB. A longer one takes all the memory there is.
+    /// The engine adds a curve for each wave and asks for nothing meanwhile, so the time limit cannot stop it. These lines have
+    /// a little over a million waves, which take over 1 GB. Longer ones take all the memory there is.
     /// </summary>
     [Test]
-    [Arguments("{0}")]
-    [Arguments("<iframe srcdoc=\"{0}\"></iframe>")]
-    public async Task A_wavy_line_of_a_million_waves_is_refused(string html)
+    [Arguments("{0}", 1_000_000)]
+    [Arguments("{0}{0}{0}", 320_000)]
+    [Arguments("<iframe srcdoc=\"{0}\"></iframe>", 1_000_000)]
+    [Arguments("<svg width=400 height=400><foreignObject width=400 height=400>{0}</foreignObject></svg>", 1_000_000)]
+    [Arguments("<style>@page { @top-left { content: element(head) } }</style><div style='position: running(head)'>{0}</div>words", 1_000_000)]
+    public async Task Wavy_lines_of_a_million_waves_are_refused(string html, int spacing)
     {
-        static string Line(string spacing) => $"<p style='text-decoration: underline wavy 1px; letter-spacing: {spacing}'>words</p>";
+        static string Line(int spacing) => $"<p style='text-decoration: underline wavy 1px; letter-spacing: {spacing}px'>words</p>";
         var document = new PdfDocument();
 
-        var call = () => Renderers.Renderer.RenderAsync(html.Replace("{0}", Line("2000000px")), document);
+        var call = () => Renderers.Renderer.RenderAsync(html.Replace("{0}", Line(spacing)), document);
 
-        (await call.Should().ThrowExactlyAsync<InvalidOperationException>()).Which.Message.Should().Contain("1,000,000 parts");
+        (await call.Should().ThrowExactlyAsync<InvalidOperationException>()).Which.Message.Should().Contain("1,000,000 waves");
         document.PageCount.Should().Be(0);
-        (await Renderers.Renderer.RenderAsync(html.Replace("{0}", Line("10000px")), document)).PageCount.Should().Be(1);
+        (await Renderers.Renderer.RenderAsync(html.Replace("{0}", Line(10_000)), document)).PageCount.Should().Be(1);
+    }
+
+    [Test]
+    public async Task A_chart_of_more_than_a_million_points_is_drawn()
+    {
+        var renderer = new HtmlDocumentRenderer(With(Renderers.Options(), timeLimit: Timeout.InfiniteTimeSpan));
+        var points = string.Concat(Enumerable.Repeat("v1v-1", 550_000));
+
+        (await renderer.RenderAsync($"<svg><path stroke=red d='M0 0{points}'/></svg>", new PdfDocument())).PageCount.Should().Be(1);
     }
 
     [Test]

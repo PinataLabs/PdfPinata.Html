@@ -8,23 +8,19 @@ internal sealed class PdfPath(PdfRenderContext context) : GraphicsPath
 {
     /// <summary>
     /// The engine makes a wavy line one path with a curve for each wave, however long the HTML says the line is, and asks
-    /// for nothing else meanwhile. This many waves are over 500 m. The path of an SVG drawing would need megabytes of text.
+    /// for nothing else meanwhile. This many waves are over 5 m, which is longer than any line on a page.
     /// </summary>
-    private const int MostParts = 1_000_000;
+    private const int WavesOfALine = 10_000;
 
-    private int _parts;
+    private int _waves;
 
     public override FillMode FillMode { get; set; }
 
-    public override void LineTo(double x, double y)
-    {
-        CountPart();
-        base.LineTo(x, y);
-    }
-
     public override void AddBezierTo(double x1, double y1, double x2, double y2, double x3, double y3)
     {
-        CountPart();
+        // So the engine draws a wave. Other curves are left out, because the HTML has to spell out each of them.
+        if (x1 == x2 && ++_waves > WavesOfALine)
+            context.CountWave();
         base.AddBezierTo(x1, y1, x2, y2, x3, y3);
     }
 
@@ -135,12 +131,5 @@ internal sealed class PdfPath(PdfRenderContext context) : GraphicsPath
                 path.CloseFigure();
         }
         return path;
-    }
-
-    private void CountPart()
-    {
-        if (++_parts > MostParts)
-            throw context.Failed(new InvalidOperationException(FormattableString.Invariant(
-                $"The HTML cannot be rendered. A line or shape in it has more than {MostParts:N0} parts. A wavy line has one for each wave.")));
     }
 }

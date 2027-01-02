@@ -124,6 +124,7 @@ What else to know:
 - The thread of a call reserves 256 MB of address space for its stack. It uses memory only as deep as the HTML nests, which is about 2 MB for an ordinary document. A 32-bit process, or one with a limit on its address space, has room for few calls at once, and a call that cannot start its thread throws `OutOfMemoryException`.
 - A background that repeats more than 64 times is one pattern in the PDF, so a small image that fills a page makes a small file. It still counts towards `TotalImagePixelLimit`, because the engine and the reader step through its tiles: an A4 page filled with an image of one pixel counts as 255,000 pixels.
 - HTML or CSS that is nested too deeply gives an `InvalidOperationException`. It does not overflow the stack, whatever the stack size of your thread. The check is an estimate: it takes every bracket in the CSS of a call as one level more. So it also refuses very large CSS in which nothing nests deeply: six copies of the Bootstrap style sheet, 1.7 MB in all, render, and seven do not.
+- Wavy lines longer than 5 m that have over a million waves together give an `InvalidOperationException`.
 - In a browser a call has no thread of its own, and the limits act differently. See the next section.
 
 ## Trimmed, native and Blazor WebAssembly apps

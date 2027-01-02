@@ -43,7 +43,7 @@ A document looks the same on every machine, because the renderer uses only the f
 
 ## Colour fonts and emoji
 
-The renderer draws the glyphs of a colour font in their colours, and their characters can be selected, searched and copied. Chrome on Linux, and probably on macOS, [leaves most emoji out](layout-faults.md#faults-and-gaps-of-the-package) of what it copies. Give it the font, as any other: it has no emoji font of its own. Name it after the font of the text, as in `font-family: 'Liberation Sans', 'Noto Color Emoji'`. A character that both fonts have, such as a digit or ©, then comes from the first.
+The renderer draws the glyphs of a colour font in their colours, and their characters can be selected, searched and copied. Chrome on Linux, and probably on macOS, [leaves an emoji with a skin tone out](layout-faults.md#faults-and-gaps-of-the-package) of what it copies. Give it the font, as any other: it has no emoji font of its own. Name it after the font of the text, as in `font-family: 'Liberation Sans', 'Noto Color Emoji'`. A character that both fonts have, such as a digit or ©, then comes from the first.
 
 These are drawn:
 
@@ -135,7 +135,7 @@ The library works in an app published trimmed or as native code (`PublishTrimmed
 - A browser cannot read WOFF2 fonts, because .NET has no Brotli decoder there. A WOFF2 font in `HtmlRenderOptions.Fonts` gives an `ArgumentException` that says so. A WOFF2 font in `@font-face` is skipped, and `result.UnreadableFontFamilies` lists it. Use TTF, OTF or WOFF.
 - The library does not bring a Brotli decoder of its own. Of the two managed decoders that we tried, BrotliSharpLib 0.3.3 reads WOFF2 in a browser. It adds 0.3 MB to the download, gives a trim warning, and has had no release since 2019. ManagedCompressions.Brotli 0.6.0 adds only 0.05 MB, but does not run in a browser. Every app would pay for the decoder, and a font can be converted to WOFF once.
 - .NET runs on one thread in a browser, so the page does not respond while a document is rendered. The call works on that thread and draws the pages once. It compares the time with `TimeLimit` each time the engine asks for something, so it can end seconds late. You cannot cancel it while it works, except while it waits for your loader. Deeply nested HTML can overflow the stack there.
-- In Blazor the library adds 5.1 MB to the download, compressed with Brotli: the published files of a small app go from 3.1 MB to 8.1 MB. The engine is 3.8 MB of that, and PdfPinata with its typography assemblies 0.5 MB. Fonts come on top.
+- In Blazor the library adds 5.1 MB to the download, compressed with Brotli: the published files of a small app go from 3.1 MB to 8.3 MB. The engine is 3.8 MB of that, and PdfPinata with its typography assemblies 0.5 MB. Fonts come on top.
 
 That size is from .NET 10 without the `wasm-tools` workload. To measure it again, in PowerShell:
 

@@ -24,7 +24,6 @@ The first is for the code that PeachDrawing.Text takes from FreeType, and the se
 | PdfPinata | the one this package depends on | MIT | Writes the PDF |
 | PinataLabs.Typography | 1.0.0 | Apache-2.0 | Used by PdfPinata |
 | PinataLabs.Typography.Unicode | 1.0.0 | Apache-2.0 AND BSD-3-Clause | Used by PdfPinata |
-| SharpZipLib | 1.4.2 | MIT | Used by PdfPinata |
 
 ## Where the notices are
 
@@ -38,10 +37,9 @@ The code and the data that these packages take from others have licences of thei
 - `PeachDrawing.Text.Data` has the Unicode licence, the licences of the Lao and Burmese word lists, and the licences of the hyphenation patterns of 73 languages. Those are MIT, the LaTeX Project Public License, BSD-style, or free to copy. None is GPL or LGPL.
 - `PeachImage` has the MIT licence of PeachImage, and its notices for libjpeg-turbo, libaom, Unicolour, libjxl, OpenJPEG and libwebp. The PeachImage package does not hold them. They are from [its repository](https://github.com/jhaygood86/PeachImage/tree/916addfbdc47cd900721f81d7ecbf578d9f4c60a), at the commit of version 0.8.1.
 
-PdfPinata, PinataLabs.Typography, PinataLabs.Typography.Unicode and System.IO.Hashing have a notices file in their own packages. The two PinataLabs.Typography packages do not hold the text of [the Apache licence](https://www.apache.org/licenses/LICENSE-2.0.txt), which asks you to give a copy of it with your program. MimeKit.Core, SharpZipLib and System.IO.Hashing have the MIT licence below, with these copyright lines:
+PdfPinata, PinataLabs.Typography, PinataLabs.Typography.Unicode and System.IO.Hashing have a notices file in their own packages. The two PinataLabs.Typography packages do not hold the text of [the Apache licence](https://www.apache.org/licenses/LICENSE-2.0.txt), which asks you to give a copy of it with your program. MimeKit.Core and System.IO.Hashing have the MIT licence below, with these copyright lines:
 
 - MimeKit.Core: Copyright (C) 2012-2026 .NET Foundation and Contributors
-- SharpZipLib: Copyright © 2000-2018 SharpZipLib Contributors
 - System.IO.Hashing: Copyright (c) .NET Foundation and Contributors
 
 ```

@@ -64,7 +64,8 @@ Where one has an issue, it says more.
 - A `text-shadow` with no blur is written as text, so the words under it can be copied twice. Give the shadow a blur, such as `2pt`, to avoid it.
 - The `text-shadow` of a colour glyph, such as an emoji, has the colours of the glyph and not the colour of the shadow.
 - With `background-clip: text`, the background fills the whole box if a word of the text has no outline, as the emoji of Noto Color Emoji have none. To avoid it, put the emoji outside that element.
-- An emoji made of several joined ones, such as a family, can copy with its parts in another order.
-- On Linux, and probably on macOS, Chrome's PDF viewer (PDFium) leaves most emoji out of the text that you copy or search. They are written in the PDF as the standard says, and other readers, and Chrome on Windows, find them.
+- An emoji made of several joined ones, such as a family, can copy with its parts in another order. Chrome's PDF viewer has the order right.
+- On Linux, and probably on macOS, Chrome's PDF viewer (PDFium) leaves an emoji out of the text that you copy or search if the font draws several characters as one glyph, as it does for a skin tone. The emoji is written in the PDF as the standard says, and other readers, and Chrome on Windows, find it.
+- With a wide `letter-spacing`, a word can copy with spaces in it if one of its letters is drawn as several glyphs or has a mark after it. This is so for most Arabic and Devanagari words, and for Hebrew with vowel points. In Chrome, a word of two letters that the font sets closer together, such as We, can copy with a space too, and so can a word with an invisible character, such as a left-to-right mark. Other text is copied as it was written. A mark that is a character of its own also stands away from its letter, by the space.
 - In right-to-left text, Chrome's PDF viewer copies an emoji, and any other character outside the basic multilingual plane, as two broken characters.
 - The limits do not stop all that hostile HTML can do ([issue 19](https://github.com/PinataLabs/PdfPinata.Html/issues/19)). See [Limits](guide.md#limits).

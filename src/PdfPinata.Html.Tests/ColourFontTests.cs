@@ -41,15 +41,9 @@ public class ColourFontTests
 
     private static Task<byte[]> RenderAsync(string family, string body, string style = "") => Renderers.RenderAsync(Page(family, body, style), Renderer);
 
-    /// <summary>
-    /// Compares the words that PDFium reads on each page. Away from Windows, where its characters have four
-    /// bytes, it leaves out those outside the basic plane that a PDF gives as the actual text of a glyph.
-    /// </summary>
-    private static void ShouldRead(byte[] pdf, params string[] pages)
-    {
-        var expected = pages.Select(page => OperatingSystem.IsWindows() ? page : string.Concat(page.EnumerateRunes().Where(rune => rune.IsBmp)));
-        Renderers.Words(pdf).Should().BeEquivalentTo(expected.Select(Renderers.Words), options => options.WithStrictOrdering());
-    }
+    /// <summary>Compares the words that PDFium reads on each page.</summary>
+    private static void ShouldRead(byte[] pdf, params string[] pages) =>
+        Renderers.Words(pdf).Should().BeEquivalentTo(pages.Select(Renderers.Words), options => options.WithStrictOrdering());
 
     [Test]
     [Arguments(Readers.Pdfium)]
@@ -164,8 +158,7 @@ public class ColourFontTests
         var pdf = await Renderers.RenderAsync(Page("Noto Sans Hebrew", $"""<p dir=rtl style="font-size: 20pt">שלום <span style="font-family: 'Pinata Colour V0'">{Smile}</span> עולם</p>"""), Renderer);
 
         // PDFium turns the two halves of any character outside the basic plane round in right-to-left text, colour font or not.
-        string[] emoji = OperatingSystem.IsWindows() ? [string.Concat(Smile.Reverse())] : [];
-        Renderers.Words(pdf)[0].Should().Equal(["שלום", .. emoji, "עולם"]);
+        Renderers.Words(pdf)[0].Should().Equal("שלום", string.Concat(Smile.Reverse()), "עולם");
         Readers.Render(Readers.Pdfium, pdf, dpi: 72)[0].BoundsOf(Red).Should().NotBeNull();
     }
 

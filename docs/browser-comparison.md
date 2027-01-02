@@ -20,7 +20,7 @@ The command reports, and fails only when it cannot do the work, for example when
 
 ## Result
 
-These results are from Edge 159.0.4402.78 and engine 0.10.2, on 1 January 2027. Each of the ten documents has the same number of pages in both.
+These results are from Edge 159.0.4402.78 and engine 0.10.2, on 2 January 2027. Each of the ten documents has the same number of pages in both.
 
 "Differs" is the share of the pixels of a page that differ visibly, by more than 32 of 255, in PDFium at 108 dpi.
 
@@ -35,7 +35,7 @@ These results are from Edge 159.0.4402.78 and engine 0.10.2, on 1 January 2027. 
 | 07 quarterly report | 3 | 0.14%, 19.83%, 11.95% | 5, 13, 15 |
 | 08 sustainability report | 2 | 12.15%, 4.74% | 1, 2, 4, 12, 15, 17 |
 | 09 budget, landscape | 3 | 16.52%, 17.29%, 3.84% | 3, 14, 15 |
-| 10 audit report | 6 | 1.19%, 7.30%, 7.40%, 7.35%, 7.36%, 7.40% | 6, 7, 11, 14, 15, 18 |
+| 10 audit report | 6 | 1.19%, 7.30%, 7.39%, 7.35%, 7.35%, 7.40% | 6, 7, 11, 14, 15, 18 |
 
 The percentages are high because a letter that moves by less than one point differs in most of its pixels. So they do not measure quality. Use them to see what changes from one run to the next, and use the images to see what is wrong.
 
@@ -92,14 +92,12 @@ Four faults set text in the wrong font. The tests for missing fonts showed them.
 
 ### Ours
 
-19. **Arabic and Devanagari text does not all read back.** The page looks right, and some words that come out of the PDF are wrong. Of the 74 words of 03, split at white space, PDFium gives back 39 and Poppler 37. From Edge's PDF they give back 36 and 43.
-    - **Wrong letters.** PdfPinata can give a glyph only one meaning in a file, outside a marked cluster. Noto Sans Arabic draws one shape for a letter without dots and for the same letter under its dots. So س can come back as ش, and ص as ض, when the file has the dotted letter first. In Devanagari, ा can come back as ो in the same way, so अधिकारों can come back as अधिकोरों. This is a fault of PdfPinata's ([issue 719](https://github.com/PinataLabs/PdfPinata/issues/719)), and the fix of issue 685 does not cover it.
+19. **Arabic and Devanagari text does not all read back.** The page looks right, and some words that come out of the PDF are wrong. Of the 74 words of 03, split at white space, PDFium gives back 43, on Windows and on Linux, and Poppler 43. From Edge's PDF they give back 36 and 43. The letters are right, and these things are wrong:
     - **Order.** In Arabic, PDFium gives the letters of some words backwards, such as السادة. It does so with some words of Edge's PDF too.
-    - **Spaces.** In Arabic, Poppler and MuPDF put spaces inside words, and lose some between Arabic and digits. They do the same with Edge's PDF. In Devanagari, PDFium loses the space after some words, such as धर्म.
+    - **Spaces.** In Arabic, Poppler and MuPDF put spaces inside words, and lose some between Arabic and digits. They do the same with Edge's PDF. In Devanagari, PDFium loses the space before some words, such as धर्म.
     - **Vowel marks.** An Arabic word with vowel marks does not come back from PDFium or Poppler, from either PDF.
+    - **Syllables.** In Devanagari, MuPDF reads part of some syllables twice, as in क्षत्रिय.
     - **Ghostscript.** Its text device gives Arabic and Hebrew in the order drawn, from either PDF. So it cannot check them.
-
-    PdfPinata's fix of [issue 685](https://github.com/PinataLabs/PdfPinata/issues/685) is in. A Devanagari vowel sign that is drawn before its letter, as in किताब, now reads back once and in its place in PDFium and Poppler. MuPDF still reads part of some syllables twice, as in क्षत्रिय.
 
 No other difference was traced to the package.
 

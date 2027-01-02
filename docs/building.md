@@ -56,7 +56,7 @@ dotnet run --project src/PdfPinata.Html.Wpt -c Release --no-build -- run
 
 A test gets its files through `HtmlRenderOptions.ResourceLoader`, from the fetched commit and from nowhere else. The runner adds one rule to each page, in a layer that every rule of the test overrides: `html { font-size: 16px }`. The tests count on that size, and the engine sets print in 11 points.
 
-In the table that `run` prints, `engine` is what the engine passes when it draws a screen itself, and `engine print` is what it passes when it draws the same pages as the package. Both get the fonts that the package gets: Liberation Sans and Ahem. A test in `blank` shows nothing. A test in `no glyph` draws the box for a missing glyph, so its pictures say nothing. Most have a character that no font of the run has. Some have a font of their own that the package does not read, and the `shortfall` of their directory says so. Neither is a pass, for the package or for the engine. There is no JavaScript, so a test in `needs script` is not run.
+In the table that `run` prints, `engine` is what the engine passes when it draws a screen itself, and `engine print` is what it passes when it draws the same pages as the package. Both get the fonts that the package gets: Liberation Sans and Ahem. A test in `blank` shows nothing. A test in `no glyph` draws the box for a missing glyph, so its pictures say nothing. It has a character that no font of the run has, which can be in the sentence that says what to look for. Neither is a pass, for the package or for the engine. There is no JavaScript, so a test in `needs script` is not run.
 
 Before you take a new version of the engine, run all the tests with it. Then run `raise`, `raise --with engine` and `raise --with engine-print`.
 

@@ -42,7 +42,9 @@ internal static partial class Ghostscript
             }
             else if (Character().Match(line) is { Success: true } character)
             {
-                text.Append(WebUtility.HtmlDecode(character.Groups[1].Value));
+                // Each half of a surrogate pair has a reference of its own, which HtmlDecode leaves as it is.
+                text.Append(SurrogateHalf().Replace(WebUtility.HtmlDecode(character.Groups[1].Value),
+                    half => ((char)int.Parse(half.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture)).ToString()));
             }
         }
         return pages;
@@ -76,6 +78,9 @@ internal static partial class Ghostscript
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    [GeneratedRegex("&#x(d[89a-f][0-9a-f]{2});")]
+    private static partial Regex SurrogateHalf();
 
     [GeneratedRegex("<span bbox=\"([^\"]*)\"")]
     private static partial Regex Piece();

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Numerics;
+using System.Text;
 using PdfPinata.Drawing;
 using PdfPinata.Fonts;
 using PeachDrawing;
@@ -117,7 +119,6 @@ internal sealed partial class PdfCanvas
         var typeface = font.Typeface!;
         var unitsPerEm = typeface.Metrics.UnitsPerEm;
 
-        var spacing = Number(letterSpacing * unitsPerEm / font.Size);
         var shaped = Shaper.Shape(typeface, str, settings).Glyphs;
         var clusters = new int[shaped.Count];
         for (var i = 0; i < shaped.Count; i++)
@@ -140,11 +141,20 @@ internal sealed partial class PdfCanvas
         }
 
         var glyphCount = context.FacesOf(typeface).GlyphCount;
+        // A reader takes a wide advance for a space between two words, and does not where PdfPinata is given the space by itself.
+        // The engine measures one after each glyph. PdfPinata puts one after each letter, in thousandths of a point.
+        var (spacing, inAdvances) = (0.0, Number(letterSpacing * unitsPerEm / font.Size));
+        if (inAdvances != 0 && IsAGlyphForEachLetter(str, clusters) && shaped.All(glyph => glyph.GlyphIndex < glyphCount))
+        {
+            spacing = Math.Round(Number(letterSpacing), 3, MidpointRounding.AwayFromZero);
+            inAdvances = Number((letterSpacing - spacing) * unitsPerEm / font.Size);
+        }
+
         var glyphs = new List<ShapedGlyph>(shaped.Count);
         for (var i = 0; i < shaped.Count; i++)
         {
             var glyph = shaped[i];
-            var advance = typeface.GetAdvance((ushort)glyph.GlyphIndex) + glyph.XAdvanceDelta + spacing;
+            var advance = typeface.GetAdvance((ushort)glyph.GlyphIndex) + glyph.XAdvanceDelta + inAdvances;
             if (glyph.GlyphIndex < glyphCount)
                 glyphs.Add(new ShapedGlyph((ushort)glyph.GlyphIndex, clusters[i], advance, glyph.XOffset, glyph.YOffset));
             // As in a browser, a glyph that a damaged font names and does not have takes its space and shows nothing.
@@ -158,16 +168,22 @@ internal sealed partial class PdfCanvas
 
         var run = new ShapedRun(glyphs, unitsPerEm, settings.ReverseForDisplay ? XTextDirection.RightToLeft : XTextDirection.LeftToRight);
         if (isOfALine)
-            NoteLine(str, x, run.WidthAt(font.Size), baseline);
-        if (!TryDrawInColour(str, font, glyphs, run.Direction, color, x, baseline, palette))
-            KeepRun(run, str, font, ToXFont(font), TextBrush(color), ToXPoint(x, baseline));
+            NoteLine(str, x, run.WidthAt(font.Size) + glyphs.Count * spacing, baseline);
+        if (!TryDrawInColour(str, font, glyphs, run.Direction, color, x, baseline, spacing, palette))
+            KeepRun(run, str, font, ToXFont(font), TextBrush(color), ToXPoint(x, baseline), spacing);
     }
 
-    private void KeepRun(ShapedRun run, string text, Font font, XFont drawn, XSolidBrush fill, XPoint at) =>
-        Content.KeepText(_reads, InkOf(run, text, font, at), fill.Color.A, IsMadeBold(font), page =>
+    /// <summary>Whether no letter of a text is drawn with more than one glyph, and none has a mark or a joiner after it.</summary>
+    private static bool IsAGlyphForEachLetter(string str, int[] clusters) =>
+        clusters.Distinct().Count() == clusters.Length
+        && !str.EnumerateRunes().Any(rune => rune.Value is '\u200C' or '\u200D' || Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark
+            or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark);
+
+    private void KeepRun(ShapedRun run, string text, Font font, XFont drawn, XSolidBrush fill, XPoint at, double spacing = 0) =>
+        Content.KeepText(_reads, InkOf(run, text, font, at, spacing), fill.Color.A, leavesState: IsMadeBold(font) || spacing != 0, page =>
         {
             context.ThrowIfStopped();
-            page.DrawShapedRun(run, text, drawn, fill, at);
+            page.DrawShapedRun(run, text, drawn, fill, at, spacing);
         });
 
     public override void DrawGlyphs(IReadOnlyList<GlyphPlacement> glyphs, Font font, PaintColor color)
@@ -183,7 +199,7 @@ internal sealed partial class PdfCanvas
             ShapedGlyph[] only = [new((ushort)glyph.GlyphIndex, 0, typeface.GetAdvance((ushort)glyph.GlyphIndex))];
             // A glyph reached by its number alone stands for no character, and a run has to name one.
             var text = string.IsNullOrEmpty(glyph.Text) ? "\uFFFD" : glyph.Text;
-            if (!TryDrawInColour(text, font, only, XTextDirection.LeftToRight, color, glyph.X, glyph.Y, palette: null))
+            if (!TryDrawInColour(text, font, only, XTextDirection.LeftToRight, color, glyph.X, glyph.Y, spacing: 0, palette: null))
                 KeepRun(new ShapedRun(only, typeface.Metrics.UnitsPerEm), text, font, drawn, fill, ToXPoint(glyph.X, glyph.Y));
         }
     }
@@ -230,7 +246,7 @@ internal sealed partial class PdfCanvas
     /// that is a picture. So a glyph with no outline has no ink where it stands for white space, and
     /// can have ink anywhere in the box of its font where it stands for anything else.
     /// </summary>
-    private Rect InkOf(ShapedRun run, string? text, Font font, XPoint origin)
+    private Rect InkOf(ShapedRun run, string? text, Font font, XPoint origin, double spacing)
     {
         // PdfPinata leans by the sine of 20 degrees. For bold it draws a line of a fiftieth or a thirty-fifth of the size round
         // each glyph, which reaches ten times half its width at a sharp corner, and it sets each glyph a fiftieth further on.
@@ -250,7 +266,7 @@ internal sealed partial class PdfCanvas
                 (left, right) = (Math.Min(left, start + ink.Left * unit), Math.Max(right, start + ink.Right * unit));
                 (top, bottom) = (Math.Min(top, origin.Y - ink.Top * unit - rise), Math.Max(bottom, origin.Y - ink.Bottom * unit + rise));
             }
-            pen += glyph.Advance * unit;
+            pen += glyph.Advance * unit + spacing;
         }
 
         if (IsMadeBold(font))

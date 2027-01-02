@@ -52,7 +52,7 @@ internal static class FramePage
         bool Starts(string with) => type.StartsWith(with, StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool IsBinary(string text) => text.StartsWith("%PDF-", StringComparison.Ordinal)
+    private static bool IsBinary(string text) => text.StartsWith("%PDF-", StringComparison.Ordinal)
         || text.AsSpan(0, Math.Min(text.Length, SniffedLength)).ContainsAny(Binary)
         || text.Count(Binary.Contains) > text.Length / 100;
 

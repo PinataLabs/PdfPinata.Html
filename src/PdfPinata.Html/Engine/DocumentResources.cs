@@ -155,7 +155,7 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         return null;
     }
 
-    /// <returns>Null where it is an SVG image that cannot be read, or a style sheet that is no text and that a frame could show.</returns>
+    /// <returns>Null where it is an SVG image that cannot be read.</returns>
     private RNetworkResponse? Response(Uri address, byte[] content, string? type)
     {
         var name = address.AbsoluteUri;
@@ -170,13 +170,6 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
             return null;
         if (isSvg)
             content = SvgImage.WithoutReferences(content, nesting.IsDocument(address));
-        // A frame reads a style sheet in the same way as a link to it does.
-        if (isStyleSheet && nesting.LoadsFrames)
-        {
-            if (FramePage.IsBinary(Text()))
-                return null;
-            nesting.CheckHtml(Text(), address);
-        }
         if (isStyleSheet || isSvg)
             TextLoaded?.Invoke(Text(), isStyleSheet);
 
@@ -184,9 +177,9 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         if (!_addressesByHash.TryGetValue(hash, out var addresses))
             _addressesByHash[hash] = addresses = [];
         addresses.Add(name);
-        return new RNetworkResponse(isStyleSheet ? new MemoryStream(content, writable: false) : new ResourceStream(content, () => NoteFailure(Page)),
-            // It asks only about these two types, and fails on a type it cannot parse, so it is given no other.
-            new Dictionary<string, string[]> { ["Content-Type"] = [isStyleSheet ? "text/css" : isSvg ? "image/svg+xml" : "application/octet-stream"] });
+        var stream = new ResourceStream(content, () => NoteFailure(Page));
+        // It asks only about these two types, and fails on a type it cannot parse, so it is given no other.
+        return new RNetworkResponse(stream, stream.HeadersFor(isStyleSheet ? "text/css" : isSvg ? "image/svg+xml" : "application/octet-stream"));
 
         byte[] Page()
         {

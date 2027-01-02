@@ -259,6 +259,19 @@ public partial class ReadingOrderTests
         Readers.Render(reader, pdf, 72).Should().ContainSingle().Which.BoundsOf((255, 0, 0)).Should().BeNull();
     }
 
+    /// <summary>In a PDF a glyph takes the place of a glyph beneath it in the same text object, also where the upper one is clear.</summary>
+    [Test]
+    [Arguments(Readers.Pdfium)]
+    [Arguments(Readers.Ghostscript)]
+    public async Task Clear_text_does_not_erase_its_shadow(string reader)
+    {
+        var shadow = await Renderers.RenderAsync("<p style='color: transparent; text-shadow: 0 0 red'>one two three</p>");
+        var text = await Renderers.RenderAsync("<p style='color: red'>one two three</p>");
+
+        var page = Readers.Render(reader, shadow, 72).Should().ContainSingle().Subject;
+        page.PercentDifferentFrom(Readers.Render(reader, text, 72).Should().ContainSingle().Subject).Should().Be(0);
+    }
+
     private static string[] WordsOfBody(string html) => WordsOf(html[html.IndexOf("<body", StringComparison.Ordinal)..]);
 
     private static string[] WordsOf(string html) => Renderers.Words(WebUtility.HtmlDecode(Markup().Replace(html, " ")));

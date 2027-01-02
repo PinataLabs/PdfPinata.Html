@@ -173,9 +173,11 @@ internal sealed class DocumentResources(ResourceRules rules, NestingGuard nestin
         // A frame reads a style sheet in the same way as a link to it does.
         if (isStyleSheet && nesting.LoadsFrames)
         {
-            if (FramePage.IsBinary(Text()))
+            var text = Text();
+            if (FramePage.IsBinary(text))
                 return null;
-            nesting.CheckHtml(Text(), address);
+            if (nesting.CheckHtml(text, address) is var checkedHtml && !ReferenceEquals(checkedHtml, text))
+                content = Encoding.UTF8.GetBytes(checkedHtml);
         }
         if (isStyleSheet || isSvg)
             TextLoaded?.Invoke(Text(), isStyleSheet);

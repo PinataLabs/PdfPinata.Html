@@ -10,7 +10,8 @@ namespace PdfPinata.Html.Engine;
 /// Refuses what would overflow the stack inside the engine, which ends the process. The engine limits
 /// the depth of HTML elements and checks the stack in some of its walks, but not in its reading of
 /// brackets, nested rules and long sums in CSS, its chains of sibling elements, or its walks over an SVG image.
-/// It reads all HTML and SVG on the way to the engine, so it also finds which SVG drawings are images and which are documents.
+/// It reads all HTML and SVG on the way to the engine, so it also finds which SVG drawings are images and which are documents,
+/// and holds the columns of a table to the number that HTML allows.
 /// </summary>
 /// <remarks>
 /// It does not work out how deep the engine will go, only how deep it could: each bracket is taken as
@@ -63,8 +64,9 @@ internal sealed partial class NestingGuard
 
     /// <summary>Checks a page, whose references the engine resolves against <paramref name="address"/>.</summary>
     /// <returns>
-    /// The page for the engine: the same string, unless an inline SVG drawing has an SVG image in a
-    /// <c>data:</c> URI that names other images. The engine reads that image itself, and would load them.
+    /// The page for the engine: the same string, unless it has something that the engine may not see.
+    /// That is more columns than HTML allows, a colour profile for SVG, or an inline SVG drawing with an
+    /// SVG image in a <c>data:</c> URI that names other images, which the engine would load.
     /// </returns>
     /// <exception cref="InvalidOperationException">The engine could run out of stack.</exception>
     public string CheckHtml(string html, Uri address)
@@ -169,6 +171,9 @@ internal sealed partial class NestingGuard
                     // See SvgImage, which does the same for a drawing of its own.
                     if (element.LocalName == "color-profile" && attribute.Name.EndsWith("href", StringComparison.Ordinal))
                         replacements.Add((attribute, ""));
+                    // CSS can make a column or a cell of any element.
+                    else if (attribute.Name is "span" or "colspan" && ColumnsIn(attribute.Value) is var columns && columns != attribute.Value)
+                        replacements.Add((attribute, columns));
                     else if (!attribute.Value.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                         CheckValue(attribute.Value);
                     else if (element.LocalName != "img" && DataUri.TryDecode(attribute.Value, out var type, out var image) && type.Contains("svg", StringComparison.OrdinalIgnoreCase))
@@ -225,6 +230,8 @@ internal sealed partial class NestingGuard
             attribute.Value = value;
         return string.Concat(document.ChildNodes.Select(node => node switch
         {
+            // An empty second name does not mean the same as none.
+            DocumentType { PublicId.Length: > 0, SystemId: "" } kind => $"<!DOCTYPE {kind.Name} PUBLIC \"{kind.PublicId}\">",
             DocumentType { PublicId.Length: > 0 } kind => $"<!DOCTYPE {kind.Name} PUBLIC \"{kind.PublicId}\" \"{kind.SystemId}\">",
             DocumentType => "<!DOCTYPE html>",
             Element root => root.OuterHtml.Replace(noShadow, "", StringComparison.Ordinal),
@@ -240,6 +247,23 @@ internal sealed partial class NestingGuard
             var changed = Walk(page, own, frameDepth + 1);
             return ReferenceEquals(changed, page) ? null : changed;
         }
+    }
+
+    /// <summary>
+    /// What HTML reads a number of columns as, which is never more than 1000. The engine makes room for
+    /// each column, and reads more as a number than HTML does, such as 2,000,000 or 200000000%.
+    /// </summary>
+    /// <returns>The same string, unless the engine could take it for more than 1000.</returns>
+    private static string ColumnsIn(string value)
+    {
+        if (string.Concat(value.Where(char.IsAsciiDigit)).TrimStart('0') is { Length: <= 3 } or "1000")
+            return value;
+        return LeadingNumber().Match(value).Groups[1].Value switch
+        {
+            "" => "1",
+            { Length: > 3 } => "1000",
+            var few => few,
+        };
     }
 
     // The engine reads a data: URI with all that follows a number sign in it, as a colour can.
@@ -322,6 +346,10 @@ internal sealed partial class NestingGuard
 
     [GeneratedRegex("(?=shadowrootmode)", RegexOptions.IgnoreCase)]
     private static partial Regex ShadowRootMode();
+
+    // The rules for parsing integers of the HTML Standard. What they refuse, and zero, match nothing.
+    [GeneratedRegex(@"^[ \t\n\f\r]*\+?0*([1-9][0-9]*)")]
+    private static partial Regex LeadingNumber();
 
     // The plus signs and slashes of a font or an image are not sums. Before the data comes a media
     // type and its parameters, and nothing that could hold a bracket.

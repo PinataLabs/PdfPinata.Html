@@ -274,6 +274,24 @@ public partial class ReadingOrderTests
         page.PercentDifferentFrom(Readers.Render(reader, text, 72).Should().ContainSingle().Subject).Should().Be(0);
     }
 
+    /// <summary>A faded part is a form, and its text is written as it is drawn. Ghostscript lets a text object erase only where clear text came before.</summary>
+    [Test]
+    [Arguments(Readers.Pdfium, "")]
+    [Arguments(Readers.Ghostscript, "")]
+    [Arguments(Readers.Pdfium, "letter-spacing: 2pt")]
+    [Arguments(Readers.Ghostscript, "letter-spacing: 2pt")]
+    public async Task Clear_text_in_a_faded_part_does_not_erase_its_shadow(string reader, string style)
+    {
+        const string line = "<p>one two three</p><div style='height: 2pt; background: blue'></div>";
+        var faded = $"<div style='opacity: 0.5; {style}'>{line}{line}</div>";
+
+        var shadow = await Renderers.RenderAsync("<style>p { color: transparent; text-shadow: 0 0 red }</style>" + faded);
+        var text = await Renderers.RenderAsync("<style>p { color: red }</style>" + faded);
+
+        var page = Readers.Render(reader, shadow, 72).Should().ContainSingle().Subject;
+        page.PercentDifferentFrom(Readers.Render(reader, text, 72).Should().ContainSingle().Subject).Should().Be(0);
+    }
+
     private static string[] WordsOfBody(string html) => WordsOf(html[html.IndexOf("<body", StringComparison.Ordinal)..]);
 
     private static string[] WordsOf(string html) => Renderers.Words(WebUtility.HtmlDecode(Markup().Replace(html, " ")));

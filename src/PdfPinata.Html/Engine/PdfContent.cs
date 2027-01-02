@@ -116,7 +116,7 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
             Inked = Rect.Union(Inked ?? inked, inked);
         if (!keepsText)
         {
-            draw(PageFor(leavesState));
+            Write(draw, IsOpaque(opacity), leavesState);
             return;
         }
         if (box is { } own)
@@ -161,22 +161,28 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
                 set = kept.Pushed;
             }
             foreach (var (isOpaque, draw) in kept.Draws)
-            {
-                var page = PageFor(kept.LeavesState);
-                // PdfPinata ends a text object where the state is saved.
-                if (_open is { } open && isOpaque is { } next && !(open && next))
-                {
-                    page.Save();
-                    page.Restore();
-                }
-                draw(page);
-                _open = isOpaque;
-            }
+                Write(draw, isOpaque, kept.LeavesState);
         }
         _kept.RemoveAll(kept => kept.Place <= place);
         _last = null;
         if (set != _pushed)
             Change(set, _pushed);
+    }
+
+    /// <summary>Whether text of an opacity is opaque, or null for a picture, which has none.</summary>
+    private static bool? IsOpaque(double? opacity) => opacity is { } own ? own >= 1 : null;
+
+    /// <summary>Writes text or a picture, and ends the text object before it where either text is clear.</summary>
+    private void Write(Action<XGraphics> draw, bool? isOpaque, bool leavesState)
+    {
+        // PdfPinata ends a text object where the state is saved or restored.
+        if (_open is { } open && isOpaque is { } next && !(open && next))
+        {
+            PageFor(!_isSavedForText);
+            PageFor(!_isSavedForText);
+        }
+        draw(PageFor(leavesState));
+        _open = isOpaque;
     }
 
     /// <summary>
@@ -287,7 +293,7 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
                 if (opacity is not 0)
                     Colours = Rect.Union(Colours ?? inked, inked);
             }
-            Draws.Add((opacity is { } own ? own >= 1 : null, draw));
+            Draws.Add((IsOpaque(opacity), draw));
         }
     }
 }

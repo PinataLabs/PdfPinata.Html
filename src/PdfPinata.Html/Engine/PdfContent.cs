@@ -40,8 +40,8 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
     private readonly List<Kept> _kept = [];
     private Pushed? _pushed;
 
-    /// <summary>Whether the state is saved for text that is made bold.</summary>
-    private bool _isSavedForBold;
+    /// <summary>Whether the state is saved for text that leaves it changed.</summary>
+    private bool _isSavedForText;
 
     /// <summary>The kept text that the next text can join, or null where something else came after it.</summary>
     private Kept? _last;
@@ -64,14 +64,14 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
         if (clip is { } within && shown is { } outer)
             shown = Shared(outer, Rect.Inflate(Through(toSurface, within), Pixel, Pixel));
         _pushed = new Pushed(_pushed, set, toSurface, shown);
-        PageFor(madeBold: false).Save();
+        PageFor(leavesState: false).Save();
         EndText();
         set(graphics);
     }
 
     public void Pop()
     {
-        PageFor(madeBold: false).Restore();
+        PageFor(leavesState: false).Restore();
         EndText();
         _pushed = _pushed!.Outer;
     }
@@ -87,7 +87,7 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
             if (Under(box) is { } last)
                 WriteUpTo(last);
         }
-        draw(PageFor(madeBold: false));
+        draw(PageFor(leavesState: false));
         EndText();
     }
 
@@ -98,32 +98,33 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
     /// </param>
     /// <param name="bounds">What the text can colour, in the units the engine draws in.</param>
     /// <param name="opacity">How opaque the text is, from 0 to 1.</param>
-    /// <param name="isMadeBold">
-    /// True for text of a font with no bold face, which PdfPinata makes bold with a line round each glyph.
+    /// <param name="leavesState">
+    /// True for text that PdfPinata makes bold with a line round each glyph, for a font with no bold face, and for text with a
+    /// space between its letters. Both stay set in the page after the text.
     /// </param>
     /// <param name="draw">Draws it, now or when the text is written.</param>
-    public void KeepText(int place, Rect bounds, double opacity, bool isMadeBold, Action<XGraphics> draw) =>
-        Keep(place, bounds, draw, opacity, isMadeBold);
+    public void KeepText(int place, Rect bounds, double opacity, bool leavesState, Action<XGraphics> draw) =>
+        Keep(place, bounds, draw, opacity, leavesState);
 
     /// <summary>Keeps a picture that has text in it, as <see cref="KeepText"/> keeps text.</summary>
-    public void KeepPicture(int place, Rect bounds, Action<XGraphics> draw) => Keep(place, bounds, draw, opacity: null, isMadeBold: false);
+    public void KeepPicture(int place, Rect bounds, Action<XGraphics> draw) => Keep(place, bounds, draw, opacity: null, leavesState: false);
 
-    private void Keep(int place, Rect bounds, Action<XGraphics> draw, double? opacity, bool isMadeBold)
+    private void Keep(int place, Rect bounds, Action<XGraphics> draw, double? opacity, bool leavesState)
     {
         var box = OnSurface(bounds);
         if (box is { } inked)
             Inked = Rect.Union(Inked ?? inked, inked);
         if (!keepsText)
         {
-            draw(PageFor(isMadeBold));
+            draw(PageFor(leavesState));
             return;
         }
         if (box is { } own)
             foreach (var before in _kept)
                 if (before.Place > place && before.Box is { } beneath && beneath.IntersectsWith(own))
                     place = before.Place;
-        if (_last is null || _last.Place != place || _last.IsMadeBold != isMadeBold)
-            _kept.Add(_last = new Kept(_pushed, place, isMadeBold));
+        if (_last is null || _last.Place != place || _last.LeavesState != leavesState)
+            _kept.Add(_last = new Kept(_pushed, place, leavesState));
         _last.Add(box, opacity, draw);
     }
 
@@ -136,7 +137,7 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
     /// <summary>Writes the text that is still kept.</summary>
     public void Finish() => WriteUpTo(int.MaxValue);
 
-    public void Dispose() => PageFor(madeBold: false).Dispose();
+    public void Dispose() => PageFor(leavesState: false).Dispose();
 
     /// <summary>The last place of the kept text that lies under a box.</summary>
     private int? Under(Rect box)
@@ -161,7 +162,7 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
             }
             foreach (var (isOpaque, draw) in kept.Draws)
             {
-                var page = PageFor(kept.IsMadeBold);
+                var page = PageFor(kept.LeavesState);
                 // PdfPinata ends a text object where the state is saved.
                 if (_open is { } open && isOpaque is { } next && !(open && next))
                 {
@@ -179,24 +180,24 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
     }
 
     /// <summary>
-    /// The page to write on, in a state of its own for text that is made bold. PdfPinata leaves the line round the glyphs set. A
-    /// form that is drawn in that state has the line round its own text, which PdfPinata takes to be plain.
+    /// The page to write on, in a state of its own for text that leaves the state changed. A form that is drawn in that state has
+    /// the line round its own text, or the space between its letters, and PdfPinata takes that text to be plain.
     /// </summary>
-    private XGraphics PageFor(bool madeBold)
+    private XGraphics PageFor(bool leavesState)
     {
-        if (madeBold != _isSavedForBold)
+        if (leavesState != _isSavedForText)
             _open = null;
-        if (madeBold && !_isSavedForBold)
+        if (leavesState && !_isSavedForText)
             graphics.Save();
-        else if (!madeBold && _isSavedForBold)
+        else if (!leavesState && _isSavedForText)
             graphics.Restore();
-        _isSavedForBold = madeBold;
+        _isSavedForText = leavesState;
         return graphics;
     }
 
     private void Change(Pushed? from, Pushed? to)
     {
-        PageFor(madeBold: false);
+        PageFor(leavesState: false);
         var (shared, other) = (to, from);
         while (shared != other)
             (shared, other) = (shared?.Depth ?? 0) >= (other?.Depth ?? 0) ? (shared!.Outer, other) : (shared, other!.Outer);
@@ -261,13 +262,13 @@ internal sealed class PdfContent(XGraphics graphics, bool keepsText) : IDisposab
     }
 
     /// <summary>Kept text and pictures that are written together, in the order they were drawn in: those of a line, where nothing else comes between.</summary>
-    private sealed class Kept(Pushed? pushed, int place, bool isMadeBold)
+    private sealed class Kept(Pushed? pushed, int place, bool leavesState)
     {
         public Pushed? Pushed => pushed;
 
         public int Place => place;
 
-        public bool IsMadeBold => isMadeBold;
+        public bool LeavesState => leavesState;
 
         /// <summary>The box of its ink, or null where the clips let none of it show.</summary>
         public Rect? Box { get; private set; }

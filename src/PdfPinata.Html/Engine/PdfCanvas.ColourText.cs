@@ -25,7 +25,7 @@ internal sealed partial class PdfCanvas
     /// </summary>
     /// <returns>False where every glyph of the run is drawn as text, and nothing is drawn.</returns>
     private bool TryDrawInColour(string str, Font font, IReadOnlyList<ShapedGlyph> glyphs, XTextDirection direction,
-        PaintColor color, double x, double baseline, FontPalette? palette)
+        PaintColor color, double x, double baseline, double spacing, FontPalette? palette)
     {
         var typeface = font.Typeface!;
         if (_inGlyph || InvisibleText || !ColourGlyphs.IsColourFont(typeface))
@@ -41,8 +41,8 @@ internal sealed partial class PdfCanvas
 
         var starts = glyphs.Select(glyph => glyph.Cluster).Append(0).Append(str.Length).Distinct().Order().ToArray();
         var scale = font.Size / typeface.Metrics.UnitsPerEm;
-        // PdfPinata moves each glyph that it makes bold this much further on, as the engine does where it measures.
-        var bolder = IsMadeBold(font) ? font.Size * TextMeasurement.BoldEmphasis : 0;
+        // PdfPinata moves each glyph that it makes bold further on, as the engine does where it measures.
+        var further = spacing + (IsMadeBold(font) ? font.Size * TextMeasurement.BoldEmphasis : 0);
         var (shown, hidden) = (ToXFont(font), ToXFont(font, hidden: true));
         for (int first = 0, end; first < glyphs.Count; first = end)
         {
@@ -63,12 +63,12 @@ internal sealed partial class PdfCanvas
                 foreach (var glyph in part)
                 {
                     PaintGlyph(font, glyph.GlyphId, color, at + glyph.OffsetX * scale, baseline - glyph.OffsetY * scale, palette);
-                    at += glyph.Advance * scale + bolder;
+                    at += glyph.Advance * scale + further;
                 }
             }
             KeepRun(run, str[from..to], font, visible ? shown : hidden, visible ? TextBrush(color) : new XSolidBrush(XColor.FromArgb(0, 0, 0, 0)),
-                ToXPoint(x, baseline));
-            x += part.Sum(glyph => glyph.Advance) * scale + part.Length * bolder;
+                ToXPoint(x, baseline), spacing);
+            x += part.Sum(glyph => glyph.Advance) * scale + part.Length * further;
         }
         return true;
 
